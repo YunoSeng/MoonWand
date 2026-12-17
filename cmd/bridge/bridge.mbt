@@ -33,6 +33,39 @@ pub fn analyze(
 }
 
 ///|
+#external
+pub type BrowserSelection
+
+///|
+// Keep the byte mask allocated by the core. The path alone needs conversion
+// to transferable Int32 storage. Empty masks indicate invalid bridge input.
+extern "js" fn browser_selection(
+  safe : Int32,
+  hit : Int32,
+  path : FixedArray[Int32],
+  mask : FixedArray[Byte],
+) -> BrowserSelection =
+  #| (safe,hit,path,mask) => ({safe,hit,path:Int32Array.from(path),mask})
+
+///|
+/// Use separate typed buffers for workers. The original packed analyze
+/// entry point above is retained for JS clients using the 0.2 format.
+#export_name("analyzeForEditor")
+pub fn analyze_for_editor(
+  rgba : FixedArray[Byte],
+  width : Int32,
+  height : Int32,
+  seed : Int32,
+  protect : FixedArray[Int32],
+  tolerance : Int32,
+) -> BrowserSelection {
+  match @moonwand.analyze(rgba, width, height, seed, protect, tolerance) {
+    Ok(s) => browser_selection(s.safe_max, s.hit_index, s.path, s.mask)
+    Err(_) => browser_selection(-1, -1, [], [])
+  }
+}
+
+///|
 #export_name("combine")
 pub fn combine(
   a : FixedArray[Byte],

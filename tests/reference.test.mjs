@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {analyze,combine,stroke,leakPixel} from '../web/moon.js'
+import {analyze,analyzeForEditor,combine,stroke,leakPixel} from '../web/moon.js'
 
 // Independent oracle: flood from scratch for each tolerance, including zero.
 // This deliberately does not use the production priority buckets or path tree.
@@ -34,6 +34,11 @@ test('500 seeded random images against exhaustive tolerances and a separate floo
     assert.equal(result.length,3+len+n)
     const path=result.subarray(3,3+len)
     const mask=result.subarray(3+len)
+    const editor=analyzeForEditor(data,w,h,seed,guards,t)
+    assert.equal(editor.safe,safe)
+    assert.equal(editor.hit,hit)
+    assert.deepEqual(editor.path,path)
+    assert.deepEqual(editor.mask,Uint8Array.from(mask))
     assert.deepEqual([...mask],[...flood(data,w,h,seed,t)])
     let first=101
     for(let threshold=0;threshold<=100;threshold++) {
@@ -95,4 +100,18 @@ test('one-pixel drags stamp one cell per column in either direction, including g
     stroke(mask,w,h,w-1,y1,0,y0,1,false)
     assert.deepEqual(mask,new Uint8Array(w*h))
   }
+})
+
+test('worker mask transfers as one byte per pixel without detaching the source',()=>{
+  const width=2048, height=1024, n=width*height
+  const pixels=new Uint8Array(4*n).fill(255)
+  const frame=analyzeForEditor(pixels,width,height,0,Int32Array.of(width-1),0)
+  assert.equal(frame.mask.buffer.byteLength,n)
+  assert.equal(frame.path.byteLength,4*width)
+  const moved=structuredClone(frame,{transfer:[frame.mask.buffer,frame.path.buffer]})
+  assert.equal(frame.mask.byteLength,0)
+  assert.equal(pixels.byteLength,4*n)
+  assert.equal(moved.mask.at(-1),255)
+  assert.equal(moved.path.at(-1),width-1)
+  assert.equal(analyzeForEditor(pixels,width,height,n,[],0).mask.length,0)
 })

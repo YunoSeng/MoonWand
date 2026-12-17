@@ -205,7 +205,9 @@ function startWorker(){
     pending=0
     clearTimeout(warning)
     const {safe,hit,peak,path}=data
-    const mask=new Uint8Array(combine(state.base,data.mask,state.op))
+    // Replacement can adopt the worker's transferred buffer directly.
+    // All subsequent edits copy before writing, preserving undo history.
+    const mask=state.op===0?data.mask:combine(state.base,data.mask,state.op)
     cancelEdges()
     state={...state,safe,hit,peak,path,mask}
     sync();render()
@@ -563,7 +565,7 @@ $('invert').onclick=()=>{
   if(pending||gesture)return notice('请先完成当前操作。')
   save()
   cancelEdges()
-  state={...empty(new Uint8Array(combine(state.mask,blank,3))),protect:state.protect}
+  state={...empty(combine(state.mask,blank,3)),protect:state.protect}
   selectView('mask');sync()
 }
 $('radius').oninput=()=>{$('size').textContent=$('radius').value+' px'}
