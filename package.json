@@ -1,0 +1,15 @@
+{
+  "name": "moonwand-web",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "moon check && moon test && moon test --target js && npm run build && node --test tests/reference.test.mjs",
+    "test:web": "node tests/editor.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0"
+  }
+}

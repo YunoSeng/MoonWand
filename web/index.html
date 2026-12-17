@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoonWand · 魔棒抠图</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <h1><svg viewBox="0 0 36 36" width="35" height="35" fill="currentColor" aria-hidden="true"><path d="M21 2a16 16 0 1 0 13 18A14 14 0 0 1 21 2"/><path d="M28 2q0 8-7 8 7 1 7 8 1-7 7-8-7-1-7-8"/><circle cx="15" cy="12" r="2"/></svg>MoonWand</h1>
+  <span class="sub">魔棒抠图</span>
+  <button id="help" title="操作指南" aria-label="操作指南" data-icon="help"></button>
+  <button id="open" data-icon="open">打开图片</button>
+  <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+  <button class="primary" id="export" data-icon="download" disabled>导出 PNG</button>
+</header>
+<main>
+  <nav aria-label="工具">
+    <button data-tool="wand" data-icon="wand" title="魔棒 W" aria-pressed="true">魔棒</button>
+    <button data-tool="guard" data-icon="shield" title="保护点 P">保护点</button>
+    <button data-tool="erase" data-icon="brush" title="涂抹去除 E">去除</button>
+    <button data-tool="restore" data-icon="restore" title="涂抹恢复 R">恢复</button>
+    <button data-tool="pan" data-icon="hand" title="拖动画布 H">平移</button>
+  </nav>
+  <article>
+    <div class="bar">
+      <button data-icon="undo" id="undo" title="撤销 Ctrl+Z" aria-label="撤销" disabled></button>
+      <button data-icon="redo" id="redo" title="重做 Ctrl+Y" aria-label="重做" disabled></button>
+      <span id="filename"></span>
+      <div class="switch" aria-label="显示方式" role="group">
+        <button data-view="source">原图</button>
+        <button data-view="mask" aria-pressed="true">选区</button>
+        <button data-view="result">效果</button>
+      </div>
+    </div>
+    <div id="stage">
+      <canvas id="display" aria-label="图片编辑区"></canvas>
+      <div id="note" hidden role="status"></div>
+      <div id="drop">松开打开图片</div>
+    </div>
+    <div class="bar bottom">
+      <span id="dimensions"></span>
+      <span id="zoomGroup">
+        <button id="out" data-icon="minus" title="缩小" aria-label="缩小"></button>
+        <button id="fit" title="适应画布">100%</button>
+        <button id="in" data-icon="plus" title="放大" aria-label="放大"></button>
+        <button id="frame" data-icon="fit" title="适应画布" aria-label="适应画布"></button>
+      </span>
+      <span id="coverage"></span>
+    </div>
+  </article>
+  <aside>
+    <section>
+      <h2 id="title">魔棒</h2>
+      <p id="instruction">点选要去掉的背景。添加保护点，检查主体是否被误选。</p>
+      <div id="brushControls" hidden>
+        <label for="radius">画笔直径 <output id="size"></output></label>
+        <input id="radius" type="range" min="1" max="160" value="36">
+      </div>
+      <div class="switch triple" aria-label="下次魔棒操作" role="group">
+        <button data-mode="0" aria-pressed="true">替换</button>
+        <button data-mode="1">添加</button>
+        <button data-mode="2">减去</button>
+      </div>
+      <label for="tolerance">颜色容差 <output id="amount"></output></label>
+      <input id="tolerance" type="range" min="0" max="100" value="26">
+    </section>
+    <section>
+      <h3>保护点 <span id="count">0</span><button class="link" id="clearPoints">清除</button></h3>
+      <div class="legend"><i>A</i> 魔棒起点 <i>B</i> 保护点</div>
+      <div class="report" aria-live="polite">
+        <strong id="status">正在加载示例…</strong>
+        <p id="detail"></p>
+      </div>
+      <button class="wide" id="safe" data-icon="shield" disabled>应用安全容差</button>
+    </section>
+    <section>
+      <h3>去除选区</h3>
+      <p><span class="dot"></span> 紫色区域会变为透明</p>
+      <div class="pair">
+        <button id="invert" data-icon="invert">反选</button>
+        <button id="clear" data-icon="clear">清空</button>
+      </div>
+    </section>
+    <footer>
+      <button id="demo" class="link">重新载入示例</button>
+      <span>图片仅在本机处理</span>
+    </footer>
+  </aside>
+</main>
+<dialog id="guide">
+  <form method="dialog"><h2>操作指南</h2><button aria-label="关闭" data-icon="close"></button></form>
+  <p>拖入、粘贴或打开 PNG、JPEG、WebP 静态图片。每张最大 32 MiB，总像素数不超过 4096 × 4096，最长边不超过 8192 像素。打开新图会替换当前编辑。</p>
+  <h3>用魔棒去掉背景</h3>
+  <p>点背景设置 A，再用保护点工具点主体设置 B。选区按与 A 的颜色差和上下左右相连的像素计算。紫色代表将被去掉，虚线连接误选的保护点。</p>
+  <p>安全容差只保证这次魔棒不会选中指定的点，不能保护整个主体或修复之前的选区。若容差为零仍连通，试试恢复画笔。减去模式只会从已有选区中扣除魔棒范围。</p>
+  <h3>修整与导出</h3>
+  <p>替换、添加和减去在下次点魔棒时生效。调节容差会更新最近一次魔棒操作。画笔和反选会固定当前选区。切换到「效果」检查透明部分，导出原尺寸 PNG。</p>
+  <p>滚轮缩放，按住空格拖动。W 魔棒，P 保护点，E 去除，R 恢复，H 平移。Ctrl / ⌘ + Z 撤销，加 Shift 重做。</p>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,475 @@
+import { combine } from './moon.js'
+import { sticker, icons } from './art.js'
+
+const $=id=>document.getElementById(id)
+const surface=$('display'), ctx=surface.getContext('2d')
+const plate=document.createElement('canvas')
+const painter=plate.getContext('2d')
+const check=document.createElement('canvas')
+check.width=check.height=20
+const checker=check.getContext('2d')
+checker.fillStyle='#d9dbe0';checker.fillRect(0,0,20,20)
+checker.fillStyle='#fafafa';checker.fillRect(0,0,10,10);checker.fillRect(10,10,10,10)
+const pattern=ctx.createPattern(check,'repeat')
+let width,height,pixels,image,blank,state,worker,serial=0,loading=0
+let mode=0,view='mask',tool='wand',scale=1,dx=0,dy=0,space=false,gesture=null,hover=null
+let undo=[],redo=[],pending=0,idle=0,warning=0,timer=0,sliding=false
+const tools={
+  wand:['魔棒','点选要去掉的背景。添加保护点，检查主体是否被误选。'],
+  guard:['保护点','点选要保留的位置，再点已有标记可移除。点位仅约束本次魔棒。'],
+  erase:['去除画笔','涂抹要删除的部分。完成后，已选的区域会固定下来。'],
+  restore:['恢复画笔','涂抹要恢复的部分，找回原图中的颜色和透明度。'],
+  pan:['平移','拖动图片，滚轮缩放。双击画布可重新适应窗口。']
+}
+const drawing=()=>tool==='erase'||tool==='restore'
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
+const ui=(name,value)=>document.querySelectorAll('[data-'+name+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[name]===String(value))))
+const alpha=i=>pixels[4*i+3]
+const index=(x,y)=>Math.floor(x)+Math.floor(y)*width
+const point=i=>[dx+(i%width+.5)*scale,dy+(Math.floor(i/width)+.5)*scale]
+
+function notice(message,ms=3800){
+  clearTimeout(timer)
+  $('note').hidden=!message
+  $('note').textContent=message
+  if(message && ms)timer=setTimeout(()=>notice(''),ms)
+}
+
+function save(){
+  undo.push(state)
+  // Two full-size masks can be retained per edit.
+  const limit=clamp(Math.floor(64000000/(width*height)),2,40)
+  if(undo.length>limit)undo.shift()
+  redo=[]
+}
+function restore(to,from){
+  if(!from.length || gesture || pending)return
+  cancel()
+  to.push(state)
+  state=from.pop()
+  selectView('mask')
+  sync()
+}
+function empty(mask){
+  return {mask,base:mask,seed:-1,protect:[],safe:100,hit:-1,path:[],op:0,tolerance:state?.tolerance??26}
+}
+
+function report(){
+  const {seed,protect,hit,safe,mask,op}=state
+  let title='尚未设置起点',detail='用魔棒点选背景，或按 W 切换到魔棒。',tone=''
+  if(pending){
+    title='正在计算选区…';detail='仍可缩放和平移画面。'
+  }else if(seed>=0){
+    if(!protect.length){
+      title='普通魔棒'
+      detail='按 P 切换到保护点工具，再点要保留的位置。'
+    }else if(safe<0){
+      title='容差为 0 仍然连通';tone='alert'
+      detail='检查虚线经过的缺口，或用恢复画笔修正选区。'
+    }else if(hit>=0){
+      title='魔棒触及保护点';tone='alert'
+      detail='虚线显示连通路径。当前最高安全容差为 '+safe+'。'
+    }else{
+      title='魔棒未触及保护点';tone='good'
+      detail='最高安全容差为 '+safe+'。请在效果视图检查其余区域。'
+    }
+    if(protect.some(i=>mask[i])&&(op!==0&&hit<0)){
+      title='已有选区覆盖保护点';tone='alert'
+      detail='安全容差只针对本次魔棒。可用恢复画笔手动修正。'
+    }
+    if(op===2)detail+=' 当前为减去模式。'
+  }
+  $('status').textContent=title
+  $('detail').textContent=detail
+  $('status').parentElement.dataset.tone=tone
+  $('safe').disabled=!!pending||safe<0||!protect.length||state.tolerance===safe
+  $('clearPoints').disabled=!!pending||!protect.length
+  $('count').textContent=protect.length
+  $('export').disabled=!!pending
+  $('undo').disabled=!!pending||!undo.length
+  $('redo').disabled=!!pending||!redo.length
+  $('clear').disabled=!!pending
+  $('invert').disabled=!!pending
+}
+function sync(){
+  $('tolerance').value=state.tolerance
+  $('amount').textContent=state.tolerance
+  report()
+}
+
+function cancel(){
+  ++serial
+  pending=0
+  clearTimeout(idle)
+  clearTimeout(warning)
+  sliding=false
+}
+function run(delay=0){
+  clearTimeout(idle)
+  clearTimeout(warning)
+  const id=++serial
+  if(state.seed<0){pending=0;sync();return}
+  pending=id
+  report()
+  idle=setTimeout(()=>{
+    worker.postMessage({id,seed:state.seed,protect:Int32Array.from(state.protect),tolerance:state.tolerance})
+    warning=setTimeout(()=>{
+      if(id===pending)fail('计算超时，请尝试较小的图片。')
+    },45000)
+  },delay)
+}
+function fail(message){
+  cancel()
+  state=empty(state.mask)
+  worker.terminate()
+  startWorker()
+  sync()
+  render()
+  notice(message)
+}
+function startWorker(){
+  worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
+  worker.postMessage({rgba:pixels,width,height})
+  worker.onerror=()=>{
+    cancel()
+    state=empty(state.mask)
+    sync()
+    render()
+    notice('无法加载选区工具。请重新打开完整的离线版，或使用新版浏览器。',0)
+  }
+  worker.onmessage=({data})=>{
+    if(data.id!==pending)return
+    if(data.error){fail('计算失败，'+data.error);return}
+    pending=0
+    clearTimeout(warning)
+    const {safe,hit,path}=data
+    const mask=new Uint8Array(combine(state.base,data.mask,state.op))
+    state={...state,safe,hit,path,mask}
+    sync();render()
+  }
+}
+
+function marker(i,text,fill){
+  const [x,y]=point(i)
+  ctx.fillStyle=fill;ctx.strokeStyle='#fff';ctx.lineWidth=2
+  ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fill();ctx.stroke()
+  ctx.fillStyle='white';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y)
+}
+function render(){
+  if(!state)return
+  let count=0,total=0
+  const dest=painter.createImageData(width,height)
+  const p=dest.data
+  p.set(pixels)
+  for(let i=0;i<state.mask.length;i++){
+    const off=i*4
+    if(!p[off+3])continue
+    total++
+    if(!state.mask[i])continue
+    count++
+    if(view==='result')p[off+3]=0
+    if(view==='mask'){
+      p[off]=p[off]*.62+55
+      p[off+1]=p[off+1]*.62+39
+      p[off+2]=p[off+2]*.62+95
+    }
+  }
+  painter.putImageData(dest,0,0)
+  $('coverage').textContent='去除 '+(count*100/(total||1)).toFixed(1)+'%'
+  draw()
+}
+function draw(){
+  if(!state)return
+  const w=surface.clientWidth,h=surface.clientHeight
+  ctx.setTransform(surface.width/w,0,0,surface.height/h,0,0)
+  ctx.clearRect(0,0,w,h)
+  ctx.save()
+  ctx.beginPath();ctx.rect(dx,dy,width*scale,height*scale);ctx.clip()
+  ctx.fillStyle=pattern;ctx.fillRect(0,0,w,h)
+  ctx.imageSmoothingEnabled=scale<2
+  ctx.drawImage(plate,dx,dy,width*scale,height*scale)
+  if(view==='mask'&&state.path.length&&!pending){
+    ctx.beginPath()
+    for(const i of state.path)ctx.lineTo(...point(i))
+    ctx.lineWidth=3.5;ctx.strokeStyle='#fff5dc';ctx.stroke()
+    ctx.setLineDash([5,4]);ctx.lineWidth=2.4;ctx.strokeStyle='#be431f';ctx.stroke()
+  }
+  ctx.restore()
+  if(view==='mask'){
+    if(state.seed>=0)marker(state.seed,'A','#653ac2')
+    for(const i of state.protect)marker(i,'B','#086e63')
+    if(hover&&drawing()&&!space){
+      ctx.beginPath();ctx.arc(...hover,+$('radius').value*scale/2,0,Math.PI*2)
+      ctx.lineWidth=3;ctx.strokeStyle='#3339';ctx.stroke()
+      ctx.lineWidth=1.5;ctx.strokeStyle='#fff';ctx.stroke()
+    }
+  }
+  $('fit').textContent=Number((scale*100).toFixed(1))+'%'
+}
+const fitScale=()=>Math.max(.0001,Math.min((surface.clientWidth-34)/width,(surface.clientHeight-34)/height,4))
+function fit(){
+  scale=fitScale()
+  dx=(surface.clientWidth-width*scale)/2;dy=(surface.clientHeight-height*scale)/2
+  draw()
+}
+function zoom(factor,x=surface.clientWidth/2,y=surface.clientHeight/2){
+  if(gesture)return
+  const next=clamp(scale*factor,fitScale()*.4,32)
+  dx=x-(x-dx)*next/scale
+  dy=y-(y-dy)*next/scale
+  scale=next
+  draw()
+}
+new ResizeObserver(()=>{
+  const ratio=Math.min(devicePixelRatio,2)
+  surface.width=Math.round(surface.clientWidth*ratio)
+  surface.height=Math.round(surface.clientHeight*ratio)
+  if(state)fit()
+}).observe(surface)
+function selectView(next){
+  view=next;ui('view',next);render()
+}
+function selectTool(next){
+  if(gesture)return
+  tool=next;ui('tool',tool)
+  $('title').textContent=tools[next][0]
+  $('instruction').textContent=tools[next][1]
+  $('brushControls').hidden=!drawing()
+  surface.style.cursor=next==='pan'?'grab':'crosshair'
+  if(next!=='pan'&&view!=='mask')selectView('mask')
+  draw()
+}
+
+function setup(source,w,h,name,demo=false){
+  const input=document.createElement('canvas')
+  input.width=w;input.height=h
+  const ic=input.getContext('2d')
+  ic.drawImage(source,0,0)
+  const bytes=ic.getImageData(0,0,w,h).data
+  input.width=0
+  cancel()
+  gesture=null;hover=null;undo=[];redo=[]
+  worker?.terminate()
+  pixels=new Uint8Array(bytes.buffer)
+  width=w;height=h;image=name
+  plate.width=w;plate.height=h
+  blank=new Uint8Array(w*h)
+  state={...empty(blank),tolerance:26}
+  $('filename').textContent=name
+  $('dimensions').textContent=w+' × '+h
+  startWorker()
+  notice('')
+  mode=0;ui('mode',mode)
+  selectTool('wand')
+  if(demo){
+    state.seed=index(122,313)
+    state.protect=[index(393,382)]
+  }
+  selectView('mask');fit();sync()
+  if(demo)run()
+}
+async function openFile(file){
+  if(!file)return
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type))return notice('请选择 PNG、JPEG 或 WebP 图片。')
+  if(file.size>32*1024*1024)return notice('文件超过 32 MB，请改用较小的图片。')
+  const version=++loading
+  let bitmap
+  try{
+    bitmap=await createImageBitmap(file)
+    if(version!==loading)return
+    const {width:w,height:h}=bitmap
+    if(w*h>4096*4096||Math.max(w,h)>8192)return notice('图片超出限制。请使用 4096 × 4096 像素总量以内，且最长边不超过 8192 像素的图片。',6500)
+    setup(bitmap,w,h,file.name||'粘贴的图片')
+  }catch{
+    if(version===loading)notice('无法解码此图片，请尝试较小的 PNG 或 JPEG 文件。')
+  }finally{bitmap?.close()}
+}
+function demo(){
+  ++loading
+  setup(sticker(),800,600,'星际邮差 · 示例',true)
+}
+function download(){
+  if(pending||!state||gesture)return
+  const canvas=document.createElement('canvas')
+  canvas.width=width;canvas.height=height
+  const out=canvas.getContext('2d')
+  const result=out.createImageData(width,height)
+  result.data.set(pixels)
+  for(let i=0;i<state.mask.length;i++)if(state.mask[i])result.data[4*i+3]=0
+  out.putImageData(result,0,0)
+  const name=image.replace(/\.[^.]+$/,'')+'-moonwand.png'
+  canvas.toBlob(blob=>{
+    canvas.width=0
+    if(!blob)return notice('导出失败，请检查可用内存。')
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(blob)
+    a.download=name
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  },'image/png')
+}
+
+function tap(x,y){
+  if(pending)return notice('请等待本次选区计算完成。')
+  const i=index(x,y)
+  if(tool==='guard'){
+    if(state.seed<0)return notice('请先用魔棒点一下背景。')
+    const old=state.protect.findIndex(j=>Math.hypot(j%width+.5-x,Math.floor(j/width)+.5-y)*scale<=12)
+    if(old<0&&state.protect.length>=32)return notice('最多可放置 32 个保护点。')
+    if(old<0&&!alpha(i))return notice('请在可见内容上放置保护点。')
+    if(old<0&&i===state.seed)return notice('请在魔棒起点之外选择保护点。')
+    save()
+    const protect=state.protect.slice()
+    if(old<0)protect.push(i)
+    else protect.splice(old,1)
+    state={...state,protect}
+  }else{
+    if(!alpha(i))return notice('请点选有颜色的像素。')
+    save()
+    state={...state,seed:i,op:mode,base:mode===0?blank:state.mask}
+  }
+  run();draw()
+}
+
+function stroke(x,y){
+  const {px,py,value,r}=gesture
+  const dist=Math.hypot(x-px,y-py)
+  const steps=Math.max(1,Math.ceil(dist/Math.max(.5,r*.45)))
+  const mask=state.mask
+  for(let n=1;n<=steps;n++){
+    const u=px+(x-px)*n/steps,v=py+(y-py)*n/steps
+    for(let row=Math.max(0,Math.floor(v-r));row<=Math.min(height-1,Math.floor(v+r));row++){
+      const reach=Math.sqrt(Math.max(0,r*r-(row+.5-v)**2))
+      if(!reach)continue
+      const left=Math.max(0,Math.ceil(u-reach-.5))
+      const right=Math.min(width,Math.floor(u+reach-.5)+1)
+      if(left<right)mask.fill(value,row*width+left,row*width+right)
+    }
+    if(u>=0&&v>=0&&u<width&&v<height)mask[index(u,v)]=value
+  }
+  gesture.px=x;gesture.py=y
+  if(!gesture.paint)gesture.paint=requestAnimationFrame(()=>{
+    if(gesture)gesture.paint=0
+    render()
+  })
+}
+function pos(e){
+  const box=surface.getBoundingClientRect()
+  return [e.clientX-box.left,e.clientY-box.top]
+}
+surface.onpointerdown=e=>{
+  if(!state||gesture||e.button>1)return
+  const [u,v]=pos(e)
+  const x=(u-dx)/scale,y=(v-dy)/scale
+  if(tool==='pan'||e.button===1||space){
+    gesture={id:e.pointerId,pan:true,x:u-dx,y:v-dy}
+    surface.style.cursor='grabbing'
+  }else{
+    if(x<0||x>=width||y<0||y>=height)return
+    if(view!=='mask')selectView('mask')
+    if(!drawing())return tap(x,y)
+    if(pending)return notice('请等待选区计算完成。')
+    save()
+    state=empty(state.mask.slice())
+    gesture={id:e.pointerId,px:x,py:y,value:tool==='erase'?255:0,r:+$('radius').value/2}
+    stroke(x,y)
+    sync()
+  }
+  surface.setPointerCapture(e.pointerId)
+}
+surface.onpointermove=e=>{
+  if(!state||gesture&&gesture.id!==e.pointerId)return
+  const [u,v]=pos(e)
+  hover=[u,v]
+  if(gesture?.pan){
+    dx=clamp(u-gesture.x,8-width*scale,surface.clientWidth-8)
+    dy=clamp(v-gesture.y,8-height*scale,surface.clientHeight-8)
+    draw()
+  }else if(gesture)stroke(clamp((u-dx)/scale,0,width),clamp((v-dy)/scale,0,height))
+  else if(drawing())draw()
+}
+surface.onpointerleave=()=>{hover=null;draw()}
+surface.onlostpointercapture=e=>{
+  if(gesture?.id!==e.pointerId)return
+  gesture=null
+  surface.style.cursor=tool==='pan'?'grab':'crosshair'
+}
+surface.ondblclick=()=>{if(tool==='pan')fit()}
+surface.addEventListener('wheel',e=>{
+  e.preventDefault()
+  zoom(Math.exp(-clamp(e.deltaY,-160,160)*.002),...pos(e))
+},{passive:false})
+
+function tolerance(t){
+  if(gesture)return
+  if(!sliding&&!pending)save()
+  sliding=true
+  state={...state,tolerance:t}
+  $('amount').textContent=t
+  $('tolerance').value=t
+  run(75)
+}
+$('tolerance').oninput=e=>tolerance(+e.target.value)
+$('tolerance').onchange=()=>{sliding=false}
+$('safe').onclick=()=>{tolerance(state.safe);sliding=false}
+$('clearPoints').onclick=()=>{
+  if(pending)return
+  save();state={...state,protect:[]};run();draw()
+}
+$('clear').onclick=()=>{
+  if(pending||gesture)return
+  save()
+  cancel()
+  state=empty(blank)
+  selectView('mask')
+  selectTool('wand')
+  sync()
+}
+$('invert').onclick=()=>{
+  if(pending)return notice('请等待选区计算完成。')
+  save()
+  state=empty(new Uint8Array(combine(state.mask,blank,3)))
+  selectView('mask');sync()
+}
+$('radius').oninput=()=>{$('size').textContent=$('radius').value+' px'}
+$('radius').oninput()
+$('out').onclick=()=>zoom(.8)
+$('in').onclick=()=>zoom(1.25)
+$('fit').onclick=$('frame').onclick=fit
+$('undo').onclick=()=>restore(redo,undo)
+$('redo').onclick=()=>restore(undo,redo)
+$('demo').onclick=demo
+$('open').onclick=()=>$('file').click()
+$('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+$('export').onclick=download
+$('help').onclick=()=>$('guide').showModal()
+for(const button of document.querySelectorAll('[data-tool]'))button.onclick=()=>selectTool(button.dataset.tool)
+for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>selectView(button.dataset.view)
+for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>{
+  mode=+button.dataset.mode;ui('mode',mode);selectTool('wand')
+}
+window.addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')})
+window.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')})
+window.addEventListener('drop',e=>{
+  e.preventDefault();document.body.classList.remove('drag');openFile(e.dataTransfer.files[0])
+})
+window.addEventListener('paste',e=>openFile(e.clipboardData?.files[0]))
+window.addEventListener('keydown',e=>{
+  if($('guide').open||gesture||e.altKey)return
+  const key=e.key.toLowerCase()
+  if(e.metaKey||e.ctrlKey){
+    if(key==='z'||key==='y'){
+      e.preventDefault()
+      if(key==='y'||e.shiftKey)restore(undo,redo)
+      else restore(redo,undo)
+    }
+    return
+  }
+  if(key===' '&&e.target.tagName!=='BUTTON'){space=true;e.preventDefault()}
+  const mapped={w:'wand',p:'guard',e:'erase',r:'restore',h:'pan'}[key]
+  if(mapped)selectTool(mapped)
+})
+window.addEventListener('keyup',e=>{if(e.key===' ')space=false})
+window.addEventListener('blur',()=>{space=false})
+icons()
+demo()
