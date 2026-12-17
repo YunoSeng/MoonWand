@@ -53,7 +53,7 @@ function restore(to,from){
   sync()
 }
 function empty(mask){
-  return {specks:state?.specks??false,offset:state?.offset??0,feather:state?.feather??0,mask,base:mask,seed:-1,protect:[],safe:100,hit:-1,path:[],op:0,tolerance:state?.tolerance??26}
+  return {specks:state?.specks??false,offset:state?.offset??0,feather:state?.feather??0,mask,base:mask,seed:-1,protect:[],safe:100,hit:-1,peak:-1,path:[],op:0,tolerance:state?.tolerance??26}
 }
 
 // In subtract mode a larger wand restores more of the original. Lowering
@@ -85,7 +85,7 @@ function report(){
       detail='添加模式无法恢复之前选中的像素。可用恢复画笔修正，或切到减去模式再点选。'
     }else if(safe<0){
       title='容差为 0 仍然连通';tone='alert'
-      detail='检查虚线经过的缺口，或用恢复画笔修正选区。'
+      detail='整条路径与起点同色，无法再降低容差。请用恢复画笔修正。'
     }else if(hit>=0){
       title='魔棒触及保护点';tone='alert'
       detail='虚线显示连通路径。当前最高安全容差为 '+safe+'。'
@@ -109,6 +109,12 @@ function report(){
   $('status').textContent=title
   $('detail').textContent=detail
   $('status').parentElement.dataset.tone=tone
+  const locate=$('locate')
+  locate.hidden=!!pending||op===2||state.peak<0
+  if(!locate.hidden){
+    locate.textContent='定位临界像素 ('+state.peak%width+', '+Math.floor(state.peak/width)+')'
+    locate.title='容差从 '+safe+' 增至 '+(safe+1)+' 时，这条路径连通。'
+  }
   $('safe').disabled=!canApplySafe()
   $('clearPoints').disabled=!!pending||!protect.length
   $('count').textContent=protect.length
@@ -198,10 +204,10 @@ function startWorker(){
     if(data.error){fail('计算失败，'+data.error);return}
     pending=0
     clearTimeout(warning)
-    const {safe,hit,path}=data
+    const {safe,hit,peak,path}=data
     const mask=new Uint8Array(combine(state.base,data.mask,state.op))
     cancelEdges()
-    state={...state,safe,hit,path,mask}
+    state={...state,safe,hit,peak,path,mask}
     sync();render()
   }
 }
@@ -291,6 +297,14 @@ function draw(){
   if(view==='mask'){
     if(state.seed>=0)marker(state.seed,'A','#653ac2')
     for(const i of state.protect)marker(i,'B','#086e63')
+    if(!pending&&state.op!==2&&state.peak>=0){
+      const [x,y]=point(state.peak)
+      const r=Math.max(6,scale*.65)
+      ctx.beginPath()
+      ctx.arc(x,y,r,0,Math.PI*2)
+      ctx.lineWidth=5;ctx.strokeStyle='#41251d';ctx.stroke()
+      ctx.lineWidth=2.5;ctx.strokeStyle='#ffcf72';ctx.stroke()
+    }
     if(hover&&drawing()&&!space){
       ctx.beginPath();ctx.arc(...hover,+$('radius').value*scale/2,0,Math.PI*2)
       ctx.lineWidth=3;ctx.strokeStyle='#3339';ctx.stroke()
@@ -304,6 +318,16 @@ function fit(){
   scale=fitScale()
   dx=(surface.clientWidth-width*scale)/2;dy=(surface.clientHeight-height*scale)/2
   draw()
+}
+function locateLeak(){
+  if(gesture||pending||state.op===2||state.peak<0)return
+  const x=state.peak%width,y=Math.floor(state.peak/width)
+  scale=Math.max(12,scale)
+  dx=surface.clientWidth/2-(x+.5)*scale
+  dy=surface.clientHeight/2-(y+.5)*scale
+  selectView('mask')
+  surface.scrollIntoView({block:'nearest'})
+  notice('临界像素 ('+x+', '+y+') · 容差达到 '+(state.safe+1)+' 时连通。点下方缩放比例返回全图。',5200)
 }
 function zoom(factor,x=surface.clientWidth/2,y=surface.clientHeight/2){
   if(gesture)return
@@ -537,7 +561,8 @@ $('radius').oninput=()=>{$('size').textContent=$('radius').value+' px'}
 $('radius').oninput()
 $('out').onclick=()=>zoom(.8)
 $('in').onclick=()=>zoom(1.25)
-$('fit').onclick=$('frame').onclick=fit
+$('fit').onclick=$('frame').onclick=()=>{fit();notice('')}
+$('locate').onclick=locateLeak
 $('undo').onclick=()=>restore(redo,undo)
 $('redo').onclick=()=>restore(undo,redo)
 $('demo').onclick=demo

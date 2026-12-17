@@ -12,6 +12,8 @@ pub fn coverage(FixedArray[Byte], FixedArray[Byte]) -> Result[Int32, WandError]
 
 pub fn finish_mask(FixedArray[Byte], FixedArray[Byte], Int32, Int32, FixedArray[Int32], Int32, Int32, max_area? : Int32, max_shrink? : Int32) -> Result[FinishedMask, WandError]
 
+pub fn leak_pixel(FixedArray[Byte], FixedArray[Int32]) -> Result[Int32, WandError]
+
 pub fn protect_edges(FixedArray[Byte], Int32, Int32, FixedArray[Int32], Int32, Int32, max_shrink? : Int32) -> Result[EdgeAdvice, WandError]
 
 pub fn refine(FixedArray[Byte], Int32, Int32, Int32, Int32) -> Result[FixedArray[Byte], WandError]

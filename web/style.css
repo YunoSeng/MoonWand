@@ -68,6 +68,7 @@ input[type=range]{width:100%;margin:7px 0 0;accent-color:var(--accent);cursor:po
 .report[data-tone=alert] strong{color:#ffc089}
 .report[data-tone=good]{background:#223735}
 .report[data-tone=good] strong{color:#83e1ca}
+#locate{color:#ffd895;margin:4px 0 0;padding:2px 0;text-decoration:underline;text-underline-offset:3px;font-variant-numeric:tabular-nums}
 .report p{margin-top:4px;font-size:12px;color:#c8c5cd}
 .wide{width:100%;margin-top:10px;border:1px solid #594a78;background:#392e51;color:#dbcbff}
 .dot{display:inline-block;width:9px;height:9px;border-radius:2px;background:#a47bea;margin-right:4px}

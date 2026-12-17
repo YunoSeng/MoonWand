@@ -159,3 +159,16 @@ pub fn finish_mask(
   stats[4] = frame.removed_pixels
   frame.mask
 }
+
+///|
+/// First point at maximum color distance, or -1 if the leak is uniform.
+#export_name("leakPixel")
+pub fn locate_leak(
+  pixels : FixedArray[Byte],
+  path : FixedArray[Int32],
+) -> Int32 {
+  match @moonwand.leak_pixel(pixels, path) {
+    Ok(index) => index
+    Err(_) => -1
+  }
+}

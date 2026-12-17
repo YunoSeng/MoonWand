@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {analyze,combine,stroke} from '../web/moon.js'
+import {analyze,combine,stroke,leakPixel} from '../web/moon.js'
 
 // Independent oracle: flood from scratch for each tolerance, including zero.
 // This deliberately does not use the production priority buckets or path tree.
@@ -50,6 +50,10 @@ test('500 seeded random images against exhaustive tolerances and a separate floo
     assert.equal(path[0],seed)
     assert.equal(path.at(-1),hit)
     assert.equal(new Set(path).size,len)
+    const distance=i=>[0,1,2].reduce((sum,c)=>sum+(data[4*i+c]-data[4*seed+c])**2,0)
+    const peak=path.reduce((a,b)=>distance(a)>=distance(b)?a:b,seed)
+    assert.equal(leakPixel(data,path),distance(peak)?peak:-1)
+    assert.equal(Math.ceil(Math.sqrt(distance(peak)/3)*100/255),first)
     const earliest=flood(data,w,h,seed,first)
     for(const [i,p] of path.entries()) {
       assert.equal(earliest[p],255)

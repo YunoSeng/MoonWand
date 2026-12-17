@@ -1,4 +1,4 @@
-import { analyze, finishMask } from './moon.js'
+import { analyze, finishMask, leakPixel } from './moon.js'
 
 let rgba, width, height
 self.onmessage = ({data}) => {
@@ -26,7 +26,8 @@ self.onmessage = ({data}) => {
     const dataView=Array.isArray(result)?Int32Array.from(result):result
     const path=new Int32Array(dataView.subarray(3,3+len))
     const mask=new Uint8Array(dataView.subarray(3+len))
-    postMessage({id,safe,hit,path,mask},[path.buffer,mask.buffer])
+    const peak=leakPixel(rgba,path)
+    postMessage({id,safe,hit,peak,path,mask},[path.buffer,mask.buffer])
   } catch(error) {
     postMessage({id,error:String(error.message || error)})
   }
