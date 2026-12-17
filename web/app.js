@@ -56,6 +56,13 @@ function empty(mask){
   return {specks:state?.specks??false,offset:state?.offset??0,feather:state?.feather??0,mask,base:mask,seed:-1,protect:[],safe:100,hit:-1,path:[],op:0,tolerance:state?.tolerance??26}
 }
 
+// In subtract mode a larger wand restores more of the original. Lowering
+// its tolerance can *remove* a guard. A union cannot undo an earlier hit.
+function canApplySafe(){
+  const {seed,protect,safe,op,base,tolerance}=state
+  return !pending&&seed>=0&&protect.length>0&&op!==2&&safe>=0&&safe!==tolerance&&
+    !(op===1&&protect.some(i=>base[i]))
+}
 function report(){
   const {seed,protect,hit,safe,mask,op}=state
   let title='尚未设置起点',detail='用魔棒点选背景，或按 W 切换到魔棒。',tone=''
@@ -65,6 +72,17 @@ function report(){
     if(!protect.length){
       title='普通魔棒'
       detail='按 P 切换到保护点工具，再点要保留的位置。'
+    }else if(op===2){
+      if(protect.some(i=>mask[i])){
+        title='仍有保护点在去除区';tone='alert'
+        detail='减去模式会恢复魔棒选中的区域。尝试提高容差，或用恢复画笔修正。'
+      }else{
+        title='减去后保护点完整';tone='good'
+        detail='魔棒选中的部分已从去除区扣除。调低容差可能使保护点重新被去除。'
+      }
+    }else if(op===1&&protect.some(i=>state.base[i])){
+      title='已有选区覆盖保护点';tone='alert'
+      detail='添加模式无法恢复之前选中的像素。可用恢复画笔修正，或切到减去模式再点选。'
     }else if(safe<0){
       title='容差为 0 仍然连通';tone='alert'
       detail='检查虚线经过的缺口，或用恢复画笔修正选区。'
@@ -75,11 +93,6 @@ function report(){
       title='魔棒未触及保护点';tone='good'
       detail='最高安全容差为 '+safe+'。请在效果视图检查其余区域。'
     }
-    if(protect.some(i=>mask[i])&&(op!==0&&hit<0)){
-      title='已有选区覆盖保护点';tone='alert'
-      detail='安全容差只针对本次魔棒。可用恢复画笔手动修正。'
-    }
-    if(op===2)detail+=' 当前为减去模式。'
   }
   if(seed<0&&protect.length){
     title='已标记保留细节'
@@ -96,7 +109,7 @@ function report(){
   $('status').textContent=title
   $('detail').textContent=detail
   $('status').parentElement.dataset.tone=tone
-  $('safe').disabled=!!pending||safe<0||!protect.length||state.tolerance===safe
+  $('safe').disabled=!canApplySafe()
   $('clearPoints').disabled=!!pending||!protect.length
   $('count').textContent=protect.length
   $('export').disabled=!!pending||computing
@@ -268,7 +281,7 @@ function draw(){
   ctx.fillStyle=pattern;ctx.fillRect(0,0,w,h)
   ctx.imageSmoothingEnabled=scale<2
   ctx.drawImage(plate,dx,dy,width*scale,height*scale)
-  if(view==='mask'&&state.path.length&&!pending){
+  if(view==='mask'&&state.op!==2&&state.path.length&&!pending){
     ctx.beginPath()
     for(const i of state.path)ctx.lineTo(...point(i))
     ctx.lineWidth=3.5;ctx.strokeStyle='#fff5dc';ctx.stroke()
@@ -487,7 +500,7 @@ function tolerance(t){
 }
 $('tolerance').oninput=e=>tolerance(+e.target.value)
 $('tolerance').onchange=()=>{sliding=false}
-$('safe').onclick=()=>{tolerance(state.safe);sliding=false}
+$('safe').onclick=()=>{if(canApplySafe())tolerance(state.safe);sliding=false}
 $('clearPoints').onclick=()=>{
   if(pending||gesture)return
   save();state={...state,protect:[]};run();draw()

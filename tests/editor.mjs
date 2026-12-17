@@ -84,6 +84,38 @@ try {
     await canvas.click({position:{x:box.width/2+(x-60+.5)*scale,y:box.height/2+(y-40+.5)*scale}})
     await ready()
   }
+  // With no live wand the guard is only a marker. Applying a stale
+  // safe_max of 100 here would make the next wand select the whole image.
+  await click('[data-tool=guard]')
+  await tap(80,40)
+  assert.equal(await page.locator('#safe').isDisabled(),true,'no seed, no safe tolerance')
+  await click('[data-tool=wand]')
+  await tap(15,40)
+  const restoredPixel=[[80,40]]
+  const guardAlpha=async()=> (await download(restoredPixel)).rgba[0][3]
+  assert.equal(await guardAlpha(),0)
+  await click('[data-mode="1"]')
+  await tap(15,40)
+  assert.equal(await text('status'),'已有选区覆盖保护点')
+  assert.equal(await page.locator('#safe').isDisabled(),true)
+  await click('[data-mode="2"]')
+  await tap(15,40)
+  assert.equal(await guardAlpha(),255)
+  assert.equal(await page.locator('#safe').isDisabled(),true,'subtraction restores the guard')
+  assert.equal(await text('status'),'减去后保护点完整')
+  await page.locator('#tolerance').evaluate(el=>{
+    el.value='17'
+    el.dispatchEvent(new Event('input'))
+    el.dispatchEvent(new Event('change'))
+  })
+  await ready()
+  assert.equal(await guardAlpha(),0)
+  assert.equal(await text('status'),'仍有保护点在去除区')
+  await click('#undo')
+  await ready()
+  assert.equal(await guardAlpha(),255)
+  await click('#clear')
+  await click('[data-mode="0"]')
   await tap(15,40)
   await click('[data-tool=guard]')
   await tap(80,40)
