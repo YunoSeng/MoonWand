@@ -28,6 +28,11 @@ main{display:grid;grid-template-columns:76px minmax(0,1fr) clamp(280px,23vw,344p
 nav{display:flex;flex-direction:column;gap:9px;align-items:center;padding-top:16px;border-right:1px solid var(--edge)}
 nav button{height:59px;width:57px;flex-direction:column;background:transparent;color:#c4c6cd;border-color:transparent;font-size:12px;gap:4px}
 nav svg{width:21px;height:21px}
+nav button{position:relative}
+kbd{font:600 12px/1.4 ui-monospace,monospace;color:#eee8ff;background:#363541;border:1px solid #565260;border-radius:4px;padding:1px 5px}
+nav kbd{position:absolute;right:3px;top:3px;font-size:10px;padding:0 3px;line-height:1.25}
+.key-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px 12px;font-size:13px;margin:15px 0}
+.key-list div{display:flex;align-items:center;gap:8px}
 nav button[aria-pressed=true]{color:var(--accent);background:#373046;border-color:#554569}
 article{display:grid;grid-template-rows:54px 1fr 46px;min-width:0;min-height:0}
 .bar{padding:0 12px;gap:3px;background:#1c1d23}
@@ -76,6 +81,7 @@ form{justify-content:space-between}
 dialog h3{margin-top:20px}
 @media(max-height:780px){section{padding:14px 18px}.legend{margin:8px 0}.triple,label{margin-top:10px}}
 @media(max-width:780px){
+ #help span,nav kbd{display:none}
  body{height:auto;grid-template-rows:58px auto}
  main{display:flex;flex-direction:column}
  header{padding:0 10px;gap:6px}

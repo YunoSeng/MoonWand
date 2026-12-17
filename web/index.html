@@ -11,18 +11,18 @@
 <header>
   <h1><svg viewBox="0 0 36 36" width="35" height="35" fill="currentColor" aria-hidden="true"><path d="M21 2a16 16 0 1 0 13 18A14 14 0 0 1 21 2"/><path d="M28 2q0 8-7 8 7 1 7 8 1-7 7-8-7-1-7-8"/><circle cx="15" cy="12" r="2"/></svg>MoonWand</h1>
   <span class="sub">魔棒抠图</span>
-  <button id="help" title="操作指南" aria-label="操作指南" data-icon="help"></button>
+  <button id="help" title="操作指南与快捷键" aria-label="操作指南与快捷键" data-icon="help"><span>快捷键</span></button>
   <button id="open" data-icon="open">打开图片</button>
   <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
   <button class="primary" id="export" data-icon="download" disabled>导出 PNG</button>
 </header>
 <main>
   <nav aria-label="工具">
-    <button data-tool="wand" data-icon="wand" title="魔棒 W" aria-pressed="true">魔棒</button>
-    <button data-tool="guard" data-icon="shield" title="保护点 P">保护点</button>
-    <button data-tool="erase" data-icon="brush" title="涂抹去除 E">去除</button>
-    <button data-tool="restore" data-icon="restore" title="涂抹恢复 R">恢复</button>
-    <button data-tool="pan" data-icon="hand" title="拖动画布 H">平移</button>
+    <button data-tool="wand" data-icon="wand" title="魔棒 W" aria-keyshortcuts="W" aria-pressed="true">魔棒<kbd aria-hidden="true">W</kbd></button>
+    <button data-tool="guard" data-icon="shield" title="保护点 P" aria-keyshortcuts="P">保护点<kbd aria-hidden="true">P</kbd></button>
+    <button data-tool="erase" data-icon="brush" title="涂抹去除 E" aria-keyshortcuts="E">去除<kbd aria-hidden="true">E</kbd></button>
+    <button data-tool="restore" data-icon="restore" title="涂抹恢复 R" aria-keyshortcuts="R">恢复<kbd aria-hidden="true">R</kbd></button>
+    <button data-tool="pan" data-icon="hand" title="拖动画布 H" aria-keyshortcuts="H">平移<kbd aria-hidden="true">H</kbd></button>
   </nav>
   <article>
     <div class="bar">
@@ -91,14 +91,26 @@
   </aside>
 </main>
 <dialog id="guide">
-  <form method="dialog"><h2>操作指南</h2><button aria-label="关闭" data-icon="close"></button></form>
+  <form method="dialog"><h2>操作指南与快捷键</h2><button aria-label="关闭" data-icon="close"></button></form>
+  <div class="key-list">
+    <div><kbd>W</kbd> 魔棒</div>
+    <div><kbd>P</kbd> 保护点</div>
+    <div><kbd>E</kbd> 去除画笔</div>
+    <div><kbd>R</kbd> 恢复画笔</div>
+    <div><kbd>H</kbd> 平移</div>
+    <div><kbd>Ctrl + V</kbd> 粘贴图片</div>
+    <div><kbd>Ctrl + Z</kbd> 撤销</div>
+    <div><kbd>Ctrl + Y</kbd> 重做</div>
+  </div>
+  <p>也可按 Ctrl + Shift + Z 重做。Mac 上用 ⌘ 代替 Ctrl。</p>
+  <p>滚轮缩放，按住空格或鼠标中键拖动可临时平移。平移工具下双击画布可适应窗口。</p>
+  <h3>打开图片</h3>
   <p>拖入、粘贴或打开 PNG、JPEG、WebP 静态图片。每张最大 32 MiB，总像素数不超过 4096 × 4096，最长边不超过 8192 像素。打开新图会替换当前编辑。</p>
   <h3>用魔棒去掉背景</h3>
   <p>点背景设置 A，再用保护点工具点主体设置 B。选区按与 A 的颜色差和上下左右相连的像素计算。紫色代表将被去掉，虚线连接误选的保护点。</p>
   <p>安全容差只保证这次魔棒不会选中指定的点，不能保护整个主体或修复之前的选区。若容差为零仍连通，试试恢复画笔。减去模式只会从已有选区中扣除魔棒范围。</p>
   <h3>修整与导出</h3>
   <p>替换、添加和减去在下次点魔棒时生效。调节容差会更新最近一次魔棒操作。画笔和反选会固定当前选区。切换到「效果」检查透明部分，导出原尺寸 PNG。</p>
-  <p>滚轮缩放，按住空格拖动。W 魔棒，P 保护点，E 去除，R 恢复，H 平移。Ctrl / ⌘ + Z 撤销，加 Shift 重做。</p>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>
