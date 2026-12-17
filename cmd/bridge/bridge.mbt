@@ -172,3 +172,16 @@ pub fn locate_leak(
     Err(_) => -1
   }
 }
+
+///|
+/// Full-frame opaque grayscale PNG input, matching the removal preview.
+#export_name("removalMatte")
+pub fn matte(
+  rgba : FixedArray[Byte],
+  mask : FixedArray[Byte],
+) -> FixedArray[Byte] {
+  match @moonwand.removal_matte(rgba, mask) {
+    Ok(image) => image
+    Err(_) => []
+  }
+}

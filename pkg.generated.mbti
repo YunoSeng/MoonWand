@@ -18,6 +18,8 @@ pub fn protect_edges(FixedArray[Byte], Int32, Int32, FixedArray[Int32], Int32, I
 
 pub fn refine(FixedArray[Byte], Int32, Int32, Int32, Int32) -> Result[FixedArray[Byte], WandError]
 
+pub fn removal_matte(FixedArray[Byte], FixedArray[Byte]) -> Result[FixedArray[Byte], WandError]
+
 pub fn remove_specks(FixedArray[Byte], FixedArray[Byte], Int32, Int32, FixedArray[Int32], Int32) -> Result[Cleanup, WandError]
 
 pub fn stroke(FixedArray[Byte], Int32, Int32, Double, Double, Double, Double, Int32, Bool) -> Result[Unit, WandError]

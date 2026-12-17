@@ -1,4 +1,4 @@
-import { combine, stroke as dab, composite, coverage, trim } from './moon.js'
+import { combine, stroke as dab, composite, coverage, trim, removalMatte } from './moon.js'
 import { sticker, icons } from './art.js'
 
 const $=id=>document.getElementById(id)
@@ -118,7 +118,7 @@ function report(){
   $('safe').disabled=!canApplySafe()
   $('clearPoints').disabled=!!pending||!protect.length
   $('count').textContent=protect.length
-  $('export').disabled=opening||!!pending||computing
+  $('exportMatte').disabled=$('export').disabled=opening||!!pending||computing
   $('resetEdge').disabled=!!pending||(!state.offset&&!state.feather)
   $('specks').checked=state.specks
   $('specks').disabled=$('offset').disabled=$('feather').disabled=!!pending
@@ -271,7 +271,8 @@ function render(){
       repair.textContent='保护这些点，调整到 '+(limit>0?'+':'')+limit+' px'
     }else hint.textContent+='请减小羽化或修正选区。'
   }
-  const output=view==='source'?pixels:composite(pixels,mask,view==='mask')
+  const output=view==='source'?pixels:
+    view==='matte'?removalMatte(pixels,mask):composite(pixels,mask,view==='mask')
   const clamped=new Uint8ClampedArray(output.buffer,output.byteOffset,output.length)
   painter.putImageData(new ImageData(clamped,width,height),0,0)
   $('coverage').textContent='去除 '+(coverage(pixels,mask)/10).toFixed(1)+'%'
@@ -344,7 +345,10 @@ new ResizeObserver(()=>{
   if(state)fit()
 }).observe(surface)
 function selectView(next){
-  view=next;ui('view',next);render()
+  view=next;ui('view',next)
+  $('matteKey').hidden=view!=='matte'
+  $('selectionKey').hidden=view==='matte'
+  render()
 }
 function selectTool(next){
   if(gesture)return
@@ -418,11 +422,12 @@ function demo(){
   opening=false
   setup(sticker(),800,600,'星际邮差 · 示例',true)
 }
-function download(){
+function download(matte=false){
   if(opening||pending||computing||!state||gesture)return
-  let rgba=composite(pixels,adjusted??state.mask,false)
+  const mask=adjusted??state.mask
+  let rgba=matte?removalMatte(pixels,mask):composite(pixels,mask,false)
   let w=width,h=height
-  if($('trim').checked){
+  if(!matte&&$('trim').checked){
     const bounds=new Int32Array(4)
     rgba=trim(rgba,width,height,0,bounds)
     w=bounds[2];h=bounds[3]
@@ -432,7 +437,7 @@ function download(){
   canvas.width=w;canvas.height=h
   const out=canvas.getContext('2d')
   out.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.length),w,h),0,0)
-  const name=image.replace(/\.[^.]+$/,'')+'-moonwand.png'
+  const name=image.replace(/\.[^.]+$/,'')+(matte?'-mask.png':'-moonwand.png')
   canvas.toBlob(blob=>{
     canvas.width=0
     if(!blob)return notice('导出失败，请检查可用内存。')
@@ -568,7 +573,8 @@ $('redo').onclick=()=>restore(undo,redo)
 $('demo').onclick=demo
 $('open').onclick=()=>$('file').click()
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
-$('export').onclick=download
+$('export').onclick=()=>download()
+$('exportMatte').onclick=()=>download(true)
 $('help').onclick=()=>$('guide').showModal()
 for(const button of document.querySelectorAll('[data-tool]'))button.onclick=()=>selectTool(button.dataset.tool)
 for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>selectView(button.dataset.view)

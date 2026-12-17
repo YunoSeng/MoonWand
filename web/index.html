@@ -32,6 +32,7 @@
       <div class="switch" aria-label="显示方式" role="group">
         <button data-view="source">原图</button>
         <button data-view="mask" aria-pressed="true">选区</button>
+        <button data-view="matte" title="白色去除，黑色保留，灰色为部分去除">蒙版</button>
         <button data-view="result">效果</button>
       </div>
     </div>
@@ -78,8 +79,9 @@
       <button class="wide" id="safe" data-icon="shield" disabled>应用安全容差</button>
     </section>
     <section>
-      <h3>去除选区</h3>
-      <p><span class="dot"></span> 紫色区域会变为透明</p>
+      <h3>去除选区<button class="link" id="exportMatte" title="导出原尺寸灰度 PNG，白色去除，黑色保留" disabled>导出蒙版</button></h3>
+      <p id="selectionKey"><span class="dot"></span> 紫色区域会变为透明</p>
+      <p id="matteKey" hidden>白色去除，黑色保留，灰色部分去除</p>
       <div class="pair">
         <button id="invert" data-icon="invert">反选</button>
         <button id="clear" data-icon="clear">清空</button>
@@ -126,6 +128,7 @@
   <p>「清理孤立小点」会去掉面积不超过 16 像素的独立小块。斜角相接也算一块。最大的一块会保留，细小的装饰可用保护点标记。取消勾选即可恢复。</p>
   <p>边缘带白边时把扩张调到 +1 px，主体被多删时往负值方向收缩。羽化会让轮廓渐变透明。两项调整始终从当前选区重新计算，点「重置」即可恢复硬边。</p>
   <p>如果边缘调整影响了保护点，点击修正按钮可保持羽化半径，自动收回去除区。导出前查看「效果」。勾选裁掉透明空边时，所有可见像素都会保留，包括半透明边缘。</p>
+  <p>「蒙版」显示最终去除强度，白色去除、黑色保留。点「导出蒙版」保存不透明的灰度 PNG，始终与原图对齐。顶部「导出 PNG」始终保存抠图结果。</p>
   <p>替换、添加和减去在下次点魔棒时生效。调节容差会更新最近一次魔棒操作。画笔和反选会固定当前选区，保留标记。切换到「效果」检查透明部分，默认导出原尺寸 PNG。</p>
 </dialog>
 <script type="module" src="app.js"></script>

@@ -20,11 +20,11 @@ try {
   const click=selector=>page.locator(selector).click()
   const ready=()=>page.waitForFunction(()=>!document.querySelector('#export').disabled)
   const snap=name=>page.screenshot({path:'test-results/'+name+'.png',fullPage:true})
-  const download=async positions=>{
+  const download=async (positions,matte=false)=>{
     const next=page.waitForEvent('download')
-    await click('#export')
+    await click(matte?'#exportMatte':'#export')
     const file=await next
-    assert.ok(file.suggestedFilename().endsWith('-moonwand.png'))
+    assert.ok(file.suggestedFilename().endsWith(matte?'-mask.png':'-moonwand.png'))
     const buffer=await readFile(await file.path())
     assert.equal(buffer.toString('hex',0,8),'89504e470d0a1a0a')
     return page.evaluate(async ({data,positions})=>{
@@ -164,6 +164,13 @@ try {
   await ready()
   assert.equal(await text('shift'),'0 px')
   assert.deepEqual(await line(),[0,85,170,255])
+  await click('[data-view=matte]')
+  await page.locator('#trim').check()
+  const gray=await download([[58,40],[59,40],[60,40],[61,40],[88,40]],true)
+  assert.deepEqual([gray.w,gray.h],[120,80],'matte must stay aligned to the source')
+  assert.deepEqual(gray.rgba,[255,170,85,0,0].map(v=>[v,v,v,255]))
+  await page.locator('#trim').uncheck()
+  assert.deepEqual(await line(),[0,85,170,255],'normal export stays RGBA in matte view')
   await click('#undo')
   await ready()
   assert.deepEqual(await line(),[0,0,85,170])
@@ -240,6 +247,7 @@ try {
   await importFile('slow.png',sprite)
   await page.waitForFunction(()=>!!window.resumeDecode)
   assert.equal(await page.locator('#export').isDisabled(),true,'do not download the old image while opening another')
+  assert.equal(await page.locator('#exportMatte').isDisabled(),true)
   await importFile('unsupported.txt','dGV4dA==','text/plain')
   await page.evaluate(()=>window.resumeDecode())
   await ready()
@@ -265,6 +273,8 @@ try {
   await ready()
   assert.deepEqual(await parts(),[255,0,0])
   assert.ok((await text('speckCount')).includes('17 像素'))
+  const maskParts=await download([[0,0],[65,40],[99,60],[55,15]],true)
+  assert.deepEqual(maskParts.rgba,[0,255,255,0].map(v=>[v,v,v,255]))
   await click('[data-tool=guard]')
   await tap(65,40)
   assert.deepEqual(await parts(),[255,255,0])
@@ -276,6 +286,9 @@ try {
   assert.deepEqual(await parts(),[255,255,255])
   await click('#demo')
   await ready()
+  await click('[data-view=matte]')
+  await snap('matte')
+  await click('[data-view=mask]')
   await page.setViewportSize({width:375,height:812})
   await snap('mobile')
   for (const width of [320,375,768,820,1024,1360]) {
@@ -283,7 +296,7 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width)
   }
   assert.deepEqual(errors,[])
-  console.log('Offline editor passed: example, PNG pixels, history, import, multiple guards, add/subtract, brushes, protected edge repair, crop, cleanup and responsive layout.')
+  console.log('Offline editor passed: example, PNG pixels, history, import, multiple guards, add/subtract, brushes, protected edge repair, leak locator, crop, failed imports, matte PNG, cleanup and responsive layout.')
 } finally {
   if(errors.length)console.error(errors)
   await browser.close()
