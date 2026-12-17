@@ -201,6 +201,41 @@ try {
     ctx.fillRect(99,60,1,1)
     return c.toDataURL().split(',')[1]
   })
+  // Slow decodes must not allow an export of the previous image or
+  // supersede a subsequent rejected file. Delay just this File, never
+  // the browser's own PNG decoding used by the pixel checks above.
+  const importFile=(name,data,mimeType='image/png')=>page.locator('#file').setInputFiles({
+    name,mimeType,buffer:Buffer.from(data,'base64')
+  })
+  await page.evaluate(()=>{
+    const decode=window.createImageBitmap.bind(window)
+    window.createImageBitmap=(file,...args)=>{
+      if(file.name!=='slow.png')return decode(file,...args)
+      return new Promise((resolve,reject)=>{
+        window.resumeDecode=async()=>{
+          try{resolve(await decode(file,...args))}catch(error){reject(error)}
+          window.createImageBitmap=decode
+        }
+      })
+    }
+  })
+  await importFile('slow.png',sprite)
+  await page.waitForFunction(()=>!!window.resumeDecode)
+  assert.equal(await page.locator('#export').isDisabled(),true,'do not download the old image while opening another')
+  await importFile('unsupported.txt','dGV4dA==','text/plain')
+  await page.evaluate(()=>window.resumeDecode())
+  await ready()
+  assert.equal(await text('filename'),'barrier.png','rejected replacement cancels any earlier decode')
+  assert.deepEqual(await alpha(),[255,0,128,255,255])
+  await importFile('broken.png','dGV4dA==')
+  await page.locator('#note').filter({hasText:'无法解码'}).waitFor()
+  await ready()
+  assert.equal(await text('filename'),'barrier.png')
+  assert.deepEqual(await alpha(),[255,0,128,255,255])
+  await click('#undo')
+  assert.equal((await alpha())[0],0,'keep undo history after a decoding error')
+  await click('#redo')
+  assert.deepEqual(await alpha(),[255,0,128,255,255])
   await burst()
   await page.locator('#file').setInputFiles({name:'sprite.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')})
   await page.getByText('sprite.png',{exact:true}).waitFor()

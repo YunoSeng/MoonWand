@@ -11,7 +11,7 @@ const checker=check.getContext('2d')
 checker.fillStyle='#d9dbe0';checker.fillRect(0,0,20,20)
 checker.fillStyle='#fafafa';checker.fillRect(0,0,10,10);checker.fillRect(10,10,10,10)
 const pattern=ctx.createPattern(check,'repeat')
-let width,height,pixels,image,blank,state,worker,serial=0,loading=0
+let width,height,pixels,image,blank,state,worker,serial=0,loading=0,opening=false
 let mode=0,view='mask',tool='wand',scale=1,dx=0,dy=0,space=false,gesture=null,hover=null
 let adjusted, advice, edgeRun=0, edgeDelay=0, computing=false
 let undo=[],redo=[],pending=0,idle=0,warning=0,timer=0,sliding=false
@@ -112,7 +112,7 @@ function report(){
   $('safe').disabled=!canApplySafe()
   $('clearPoints').disabled=!!pending||!protect.length
   $('count').textContent=protect.length
-  $('export').disabled=!!pending||computing
+  $('export').disabled=opening||!!pending||computing
   $('resetEdge').disabled=!!pending||(!state.offset&&!state.feather)
   $('specks').checked=state.specks
   $('specks').disabled=$('offset').disabled=$('feather').disabled=!!pending
@@ -364,11 +364,16 @@ function setup(source,w,h,name,demo=false){
 }
 async function openFile(file){
   if(!file)return
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type))return notice('请选择 PNG、JPEG 或 WebP 图片。')
-  if(file.size>32*1024*1024)return notice('文件超过 32 MB，请改用较小的图片。')
+  // Even a rejected new file supersedes an earlier slow decode. Keep the
+  // previous editor state alive until the new bitmap is known to be usable.
   const version=++loading
   let bitmap
   try{
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type))return notice('请选择 PNG、JPEG 或 WebP 图片。')
+    if(file.size>32*1024*1024)return notice('文件超过 32 MiB，请改用较小的图片。')
+    opening=true
+    report()
+    notice('正在打开图片…',0)
     bitmap=await createImageBitmap(file)
     if(version!==loading)return
     const {width:w,height:h}=bitmap
@@ -376,14 +381,21 @@ async function openFile(file){
     setup(bitmap,w,h,file.name||'粘贴的图片')
   }catch{
     if(version===loading)notice('无法解码此图片，请尝试较小的 PNG 或 JPEG 文件。')
-  }finally{bitmap?.close()}
+  }finally{
+    bitmap?.close()
+    if(version===loading){
+      opening=false
+      report()
+    }
+  }
 }
 function demo(){
   ++loading
+  opening=false
   setup(sticker(),800,600,'星际邮差 · 示例',true)
 }
 function download(){
-  if(pending||computing||!state||gesture)return
+  if(opening||pending||computing||!state||gesture)return
   let rgba=composite(pixels,adjusted??state.mask,false)
   let w=width,h=height
   if($('trim').checked){
