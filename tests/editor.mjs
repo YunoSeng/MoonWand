@@ -94,6 +94,39 @@ try {
   const check=[[15,40],[80,40],[88,40],[60,40],[60,33]]
   const alpha=async()=> (await download(check)).rgba.map(p=>p[3])
   assert.deepEqual(await alpha(),[0,255,128,255,255])
+  // A single white pixel beside the boundary is protected from the raw wand,
+  // yet can still become translucent after a one-pixel feather.
+  await tap(61,40)
+  const slide=async (id,value)=>{
+    await page.locator('#'+id).evaluate((el,v)=>{
+      el.value=String(v)
+      for(const name of ['input','change']) el.dispatchEvent(new Event(name,{bubbles:true}))
+    },value)
+    await ready()
+  }
+  const line=async()=> (await download([[58,40],[59,40],[60,40],[61,40]])).rgba.map(p=>p[3])
+  await slide('offset',1)
+  assert.deepEqual(await line(),[0,0,0,255])
+  await slide('feather',1)
+  assert.deepEqual(await line(),[0,0,85,170])
+  assert.equal(await page.locator('#fixEdge').isVisible(),true)
+  await click('#fixEdge')
+  await ready()
+  assert.equal(await text('shift'),'0 px')
+  assert.deepEqual(await line(),[0,85,170,255])
+  await click('#undo')
+  await ready()
+  assert.deepEqual(await line(),[0,0,85,170])
+  await slide('offset',-1)
+  await slide('feather',0)
+  assert.deepEqual(await line(),[0,255,255,255])
+  await click('#resetEdge')
+  assert.deepEqual(await line(),[0,0,255,255])
+  await page.locator('#trim').check()
+  const cropped=await download([[0,40],[28,40]])
+  assert.deepEqual([cropped.w,cropped.h],[60,80])
+  assert.deepEqual(cropped.rgba.map(p=>p[3]),[255,128])
+  await page.locator('#trim').uncheck()
   await click('#clearPoints')
   await ready()
   await click('[data-mode="1"]')
@@ -108,6 +141,54 @@ try {
   await click('[data-tool=restore]')
   await tap(15,40)
   assert.equal((await alpha())[0],255)
+  // A burst of slider changes, an immediate undo and a new image must
+  // invalidate any outstanding background job before PNG export.
+  const burst=()=>page.evaluate(()=>{
+    const slider=document.querySelector('#offset')
+    for(const value of [1,12,-4,2]){
+      slider.value=String(value)
+      slider.dispatchEvent(new Event('input'))
+    }
+    slider.dispatchEvent(new Event('change'))
+    return document.querySelector('#export').disabled
+  })
+  assert.equal(await burst(),true)
+  await ready()
+  assert.equal(await text('shift'),'+2 px')
+  await click('#undo')
+  await ready()
+  assert.equal(await text('shift'),'0 px')
+  assert.deepEqual(await alpha(),[255,0,128,255,255])
+  // A transparent sprite with two detached details and one large body.
+  const sprite=await page.evaluate(()=>{
+    const c=document.createElement('canvas')
+    c.width=120;c.height=80
+    const ctx=c.getContext('2d')
+    ctx.fillRect(0,0,20,20)
+    ctx.fillRect(65,40,4,4)
+    ctx.fillRect(99,60,1,1)
+    return c.toDataURL().split(',')[1]
+  })
+  await burst()
+  await page.locator('#file').setInputFiles({name:'sprite.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')})
+  await page.getByText('sprite.png',{exact:true}).waitFor()
+  await ready()
+  assert.equal(await text('shift'),'0 px')
+  const parts=async()=> (await download([[0,0],[65,40],[99,60]])).rgba.map(p=>p[3])
+  assert.deepEqual(await parts(),[255,255,255])
+  await page.locator('#specks').check()
+  await ready()
+  assert.deepEqual(await parts(),[255,0,0])
+  assert.ok((await text('speckCount')).includes('17 像素'))
+  await click('[data-tool=guard]')
+  await tap(65,40)
+  assert.deepEqual(await parts(),[255,255,0])
+  await click('#undo')
+  await ready()
+  assert.deepEqual(await parts(),[255,0,0])
+  await page.locator('#specks').uncheck()
+  await ready()
+  assert.deepEqual(await parts(),[255,255,255])
   await click('#demo')
   await ready()
   await page.setViewportSize({width:375,height:812})
@@ -117,7 +198,7 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width)
   }
   assert.deepEqual(errors,[])
-  console.log('Offline editor passed: example, PNG pixels, history, import, two guards, add/subtract, brushes and responsive layout.')
+  console.log('Offline editor passed: example, PNG pixels, history, import, multiple guards, add/subtract, brushes, protected edge repair, crop, cleanup and responsive layout.')
 } finally {
   if(errors.length)console.error(errors)
   await browser.close()

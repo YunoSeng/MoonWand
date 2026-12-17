@@ -1,6 +1,6 @@
 name = "YunoSeng/moonwand"
 
-version = "0.1.0"
+version = "0.2.0"
 
 license = "MIT"
 
@@ -8,6 +8,6 @@ readme = "README.md"
 
 repository = "https://github.com/YunoSeng/MoonWand"
 
-description = "Four-connected color selection with protected points, leakage paths and binary masks."
+description = "Protected magic wand selection, leak tracing, mask cleanup, edge refinement and RGBA compositing."
 
-keywords = [ "image", "magic-wand", "mask", "flood-fill" ]
+keywords = [ "image", "magic-wand", "mask", "flood-fill", "compositing" ]

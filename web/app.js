@@ -1,4 +1,4 @@
-import { combine } from './moon.js'
+import { combine, stroke as dab, composite, coverage, trim } from './moon.js'
 import { sticker, icons } from './art.js'
 
 const $=id=>document.getElementById(id)
@@ -13,10 +13,11 @@ checker.fillStyle='#fafafa';checker.fillRect(0,0,10,10);checker.fillRect(10,10,1
 const pattern=ctx.createPattern(check,'repeat')
 let width,height,pixels,image,blank,state,worker,serial=0,loading=0
 let mode=0,view='mask',tool='wand',scale=1,dx=0,dy=0,space=false,gesture=null,hover=null
+let adjusted, advice, edgeRun=0, edgeDelay=0, computing=false
 let undo=[],redo=[],pending=0,idle=0,warning=0,timer=0,sliding=false
 const tools={
   wand:['魔棒','点选要去掉的背景。添加保护点，检查主体是否被误选。'],
-  guard:['保护点','点选要保留的位置，再点已有标记可移除。点位仅约束本次魔棒。'],
+  guard:['保护点','点选要保留的细节，再点标记可移除。魔棒、杂点清理和边缘调整都会检查这些点。'],
   erase:['去除画笔','涂抹要删除的部分。完成后，已选的区域会固定下来。'],
   restore:['恢复画笔','涂抹要恢复的部分，找回原图中的颜色和透明度。'],
   pan:['平移','拖动图片，滚轮缩放。双击画布可重新适应窗口。']
@@ -47,11 +48,12 @@ function restore(to,from){
   cancel()
   to.push(state)
   state=from.pop()
+  adjusted=null
   selectView('mask')
   sync()
 }
 function empty(mask){
-  return {mask,base:mask,seed:-1,protect:[],safe:100,hit:-1,path:[],op:0,tolerance:state?.tolerance??26}
+  return {specks:state?.specks??false,offset:state?.offset??0,feather:state?.feather??0,mask,base:mask,seed:-1,protect:[],safe:100,hit:-1,path:[],op:0,tolerance:state?.tolerance??26}
 }
 
 function report(){
@@ -79,13 +81,32 @@ function report(){
     }
     if(op===2)detail+=' 当前为减去模式。'
   }
+  if(seed<0&&protect.length){
+    title='已标记保留细节'
+    detail='清理时会保留这些点所在的小块。用魔棒点背景可检查连通路径。'
+    if(protect.some(i=>mask[i])){
+      title='已有选区覆盖保护点';tone='alert'
+      detail='可用恢复画笔修正选区。'
+    }
+  }
+  if(adjusted&&advice?.[0]>0&&!pending){
+    title='最终选区影响保护点';tone='alert'
+    detail='请检查「边缘调整」的修正建议或用恢复画笔修正。'
+  }
   $('status').textContent=title
   $('detail').textContent=detail
   $('status').parentElement.dataset.tone=tone
   $('safe').disabled=!!pending||safe<0||!protect.length||state.tolerance===safe
   $('clearPoints').disabled=!!pending||!protect.length
   $('count').textContent=protect.length
-  $('export').disabled=!!pending
+  $('export').disabled=!!pending||computing
+  $('resetEdge').disabled=!!pending||(!state.offset&&!state.feather)
+  $('specks').checked=state.specks
+  $('specks').disabled=$('offset').disabled=$('feather').disabled=!!pending
+  $('offset').value=state.offset
+  $('feather').value=state.feather
+  $('shift').textContent=(state.offset>0?'+':'')+state.offset+' px'
+  $('soft').textContent=state.feather+' px'
   $('undo').disabled=!!pending||!undo.length
   $('redo').disabled=!!pending||!redo.length
   $('clear').disabled=!!pending
@@ -97,7 +118,17 @@ function sync(){
   report()
 }
 
+function cancelEdges(){
+  ++edgeRun
+  clearTimeout(edgeDelay)
+  clearTimeout(warning)
+  $('fixEdge').hidden=$('edgeNotice').hidden=$('speckCount').hidden=true
+  computing=false
+  adjusted=null
+  advice=null
+}
 function cancel(){
+  cancelEdges()
   ++serial
   pending=0
   clearTimeout(idle)
@@ -107,8 +138,9 @@ function cancel(){
 function run(delay=0){
   clearTimeout(idle)
   clearTimeout(warning)
+  cancelEdges()
   const id=++serial
-  if(state.seed<0){pending=0;sync();return}
+  if(state.seed<0){pending=0;sync();render();return}
   pending=id
   report()
   idle=setTimeout(()=>{
@@ -120,7 +152,7 @@ function run(delay=0){
 }
 function fail(message){
   cancel()
-  state=empty(state.mask)
+  state={...empty(state.mask),offset:0,feather:0,specks:false}
   worker.terminate()
   startWorker()
   sync()
@@ -132,18 +164,30 @@ function startWorker(){
   worker.postMessage({rgba:pixels,width,height})
   worker.onerror=()=>{
     cancel()
-    state=empty(state.mask)
+    state={...empty(state.mask),offset:0,feather:0,specks:false}
     sync()
     render()
     notice('无法加载选区工具。请重新打开完整的离线版，或使用新版浏览器。',0)
   }
   worker.onmessage=({data})=>{
+    if(data.edgeId!==undefined){
+      if(data.edgeId!==edgeRun)return
+      computing=false
+      clearTimeout(warning)
+      if(data.error||data.result?.length!==width*height){
+        state={...state,offset:0,feather:0,specks:false}
+        notice('边缘处理失败，已恢复原选区。请减小图片尺寸。')
+      }else {adjusted=data.result;advice=data.advice}
+      sync();render()
+      return
+    }
     if(data.id!==pending)return
     if(data.error){fail('计算失败，'+data.error);return}
     pending=0
     clearTimeout(warning)
     const {safe,hit,path}=data
     const mask=new Uint8Array(combine(state.base,data.mask,state.op))
+    cancelEdges()
     state={...state,safe,hit,path,mask}
     sync();render()
   }
@@ -155,27 +199,63 @@ function marker(i,text,fill){
   ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fill();ctx.stroke()
   ctx.fillStyle='white';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y)
 }
+function adjust(offset,feather,specks=state.specks){
+  if(pending||gesture)return sync()
+  if(!sliding)save()
+  sliding=true
+  state={...state,offset,feather,specks}
+  cancelEdges()
+  sync()
+  render()
+}
+
+for(const key of ['offset','feather']){
+  $(key).oninput=()=>adjust(+$('offset').value,+$('feather').value)
+  $(key).onchange=()=>{sliding=false}
+}
+$('specks').onchange=()=>{adjust(state.offset,state.feather,$('specks').checked);sliding=false}
+$('resetEdge').onclick=()=>{adjust(0,0);sliding=false}
+$('fixEdge').onclick=()=>{if(advice&&advice[2]>=-32)adjust(advice[2],state.feather);sliding=false}
+
 function render(){
   if(!state)return
-  let count=0,total=0
-  const dest=painter.createImageData(width,height)
-  const p=dest.data
-  p.set(pixels)
-  for(let i=0;i<state.mask.length;i++){
-    const off=i*4
-    if(!p[off+3])continue
-    total++
-    if(!state.mask[i])continue
-    count++
-    if(view==='result')p[off+3]=0
-    if(view==='mask'){
-      p[off]=p[off]*.62+55
-      p[off+1]=p[off+1]*.62+39
-      p[off+2]=p[off+2]*.62+95
-    }
+  const enabled=!!(state.offset||state.feather||state.specks)
+  const hint=$('edgeNotice')
+  const repair=$('fixEdge')
+  repair.hidden=true
+  hint.hidden=true
+  if(enabled&&!adjusted&&gesture?.value===undefined&&!computing&&!pending){
+    computing=true
+    const edgeId=++edgeRun
+    edgeDelay=setTimeout(()=>{
+      const {mask,protect,offset,feather,specks}=state
+      worker.postMessage({edgeId,mask,protect:Int32Array.from(protect),offset,feather,maxArea:specks?16:0})
+      warning=setTimeout(()=>{
+        if(computing&&edgeId===edgeRun)fail('边缘处理超时，已恢复原选区。')
+      },45000)
+    },55)
+    report()
   }
-  painter.putImageData(dest,0,0)
-  $('coverage').textContent='去除 '+(count*100/(total||1)).toFixed(1)+'%'
+  const mask=adjusted??state.mask
+  const count=$('speckCount')
+  count.hidden=!state.specks||!advice||!!pending
+  if(!count.hidden)count.textContent=advice[3]?'已清理 '+advice[3]+' 处，共 '+advice[4]+' 像素。':'没有可清理的小点。'
+  if(computing){
+    hint.textContent='正在更新边缘…'
+    hint.hidden=false
+  }else if(adjusted&&advice?.[0]>0&&!pending){
+    hint.hidden=false
+    const [count,,limit]=advice
+    hint.textContent='当前结果会影响 '+count+' 个保护点。'
+    if(limit>=-32){
+      repair.hidden=false
+      repair.textContent='保护这些点，调整到 '+(limit>0?'+':'')+limit+' px'
+    }else hint.textContent+='请减小羽化或修正选区。'
+  }
+  const output=view==='source'?pixels:composite(pixels,mask,view==='mask')
+  const clamped=new Uint8ClampedArray(output.buffer,output.byteOffset,output.length)
+  painter.putImageData(new ImageData(clamped,width,height),0,0)
+  $('coverage').textContent='去除 '+(coverage(pixels,mask)/10).toFixed(1)+'%'
   draw()
 }
 function draw(){
@@ -254,7 +334,8 @@ function setup(source,w,h,name,demo=false){
   width=w;height=h;image=name
   plate.width=w;plate.height=h
   blank=new Uint8Array(w*h)
-  state={...empty(blank),tolerance:26}
+  state={...empty(blank),tolerance:26,offset:0,feather:0,specks:false}
+  $('trim').checked=false
   $('filename').textContent=name
   $('dimensions').textContent=w+' × '+h
   startWorker()
@@ -289,14 +370,19 @@ function demo(){
   setup(sticker(),800,600,'星际邮差 · 示例',true)
 }
 function download(){
-  if(pending||!state||gesture)return
+  if(pending||computing||!state||gesture)return
+  let rgba=composite(pixels,adjusted??state.mask,false)
+  let w=width,h=height
+  if($('trim').checked){
+    const bounds=new Int32Array(4)
+    rgba=trim(rgba,width,height,0,bounds)
+    w=bounds[2];h=bounds[3]
+    if(!w||!h)return notice('图像已完全透明。请恢复部分内容，或取消裁掉透明空边。')
+  }
   const canvas=document.createElement('canvas')
-  canvas.width=width;canvas.height=height
+  canvas.width=w;canvas.height=h
   const out=canvas.getContext('2d')
-  const result=out.createImageData(width,height)
-  result.data.set(pixels)
-  for(let i=0;i<state.mask.length;i++)if(state.mask[i])result.data[4*i+3]=0
-  out.putImageData(result,0,0)
+  out.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.length),w,h),0,0)
   const name=image.replace(/\.[^.]+$/,'')+'-moonwand.png'
   canvas.toBlob(blob=>{
     canvas.width=0
@@ -313,7 +399,6 @@ function tap(x,y){
   if(pending)return notice('请等待本次选区计算完成。')
   const i=index(x,y)
   if(tool==='guard'){
-    if(state.seed<0)return notice('请先用魔棒点一下背景。')
     const old=state.protect.findIndex(j=>Math.hypot(j%width+.5-x,Math.floor(j/width)+.5-y)*scale<=12)
     if(old<0&&state.protect.length>=32)return notice('最多可放置 32 个保护点。')
     if(old<0&&!alpha(i))return notice('请在可见内容上放置保护点。')
@@ -325,6 +410,7 @@ function tap(x,y){
     state={...state,protect}
   }else{
     if(!alpha(i))return notice('请点选有颜色的像素。')
+    if(state.protect.includes(i))return notice('请在保护点以外选择魔棒起点。')
     save()
     state={...state,seed:i,op:mode,base:mode===0?blank:state.mask}
   }
@@ -333,20 +419,7 @@ function tap(x,y){
 
 function stroke(x,y){
   const {px,py,value,r}=gesture
-  const dist=Math.hypot(x-px,y-py)
-  const steps=Math.max(1,Math.ceil(dist/Math.max(.5,r*.45)))
-  const mask=state.mask
-  for(let n=1;n<=steps;n++){
-    const u=px+(x-px)*n/steps,v=py+(y-py)*n/steps
-    for(let row=Math.max(0,Math.floor(v-r));row<=Math.min(height-1,Math.floor(v+r));row++){
-      const reach=Math.sqrt(Math.max(0,r*r-(row+.5-v)**2))
-      if(!reach)continue
-      const left=Math.max(0,Math.ceil(u-reach-.5))
-      const right=Math.min(width,Math.floor(u+reach-.5)+1)
-      if(left<right)mask.fill(value,row*width+left,row*width+right)
-    }
-    if(u>=0&&v>=0&&u<width&&v<height)mask[index(u,v)]=value
-  }
+  dab(state.mask,width,height,px,py,x,y,Math.round(2*r),value===255)
   gesture.px=x;gesture.py=y
   if(!gesture.paint)gesture.paint=requestAnimationFrame(()=>{
     if(gesture)gesture.paint=0
@@ -370,7 +443,8 @@ surface.onpointerdown=e=>{
     if(!drawing())return tap(x,y)
     if(pending)return notice('请等待选区计算完成。')
     save()
-    state=empty(state.mask.slice())
+    cancelEdges()
+    state={...empty(state.mask.slice()),protect:state.protect}
     gesture={id:e.pointerId,px:x,py:y,value:tool==='erase'?255:0,r:+$('radius').value/2}
     stroke(x,y)
     sync()
@@ -391,7 +465,9 @@ surface.onpointermove=e=>{
 surface.onpointerleave=()=>{hover=null;draw()}
 surface.onlostpointercapture=e=>{
   if(gesture?.id!==e.pointerId)return
+  const painted=gesture.value!==undefined
   gesture=null
+  if(painted&&(state.offset||state.feather||state.specks))render()
   surface.style.cursor=tool==='pan'?'grab':'crosshair'
 }
 surface.ondblclick=()=>{if(tool==='pan')fit()}
@@ -413,22 +489,23 @@ $('tolerance').oninput=e=>tolerance(+e.target.value)
 $('tolerance').onchange=()=>{sliding=false}
 $('safe').onclick=()=>{tolerance(state.safe);sliding=false}
 $('clearPoints').onclick=()=>{
-  if(pending)return
+  if(pending||gesture)return
   save();state={...state,protect:[]};run();draw()
 }
 $('clear').onclick=()=>{
   if(pending||gesture)return
   save()
   cancel()
-  state=empty(blank)
+  state={...empty(blank),offset:0,feather:0,specks:false}
   selectView('mask')
   selectTool('wand')
   sync()
 }
 $('invert').onclick=()=>{
-  if(pending)return notice('请等待选区计算完成。')
+  if(pending||gesture)return notice('请先完成当前操作。')
   save()
-  state=empty(new Uint8Array(combine(state.mask,blank,3)))
+  cancelEdges()
+  state={...empty(new Uint8Array(combine(state.mask,blank,3))),protect:state.protect}
   selectView('mask');sync()
 }
 $('radius').oninput=()=>{$('size').textContent=$('radius').value+' px'}

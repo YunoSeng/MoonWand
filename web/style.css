@@ -108,3 +108,18 @@ dialog h3{margin-top:20px}
  nav{gap:3px}
  nav button{min-width:0;padding:4px}
 }
+
+.edges label{margin-top:9px}
+.edges .autocrop{justify-content:flex-start;gap:8px;margin-top:8px;cursor:pointer}
+.autocrop input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+#edgeNotice{color:#ffc089;font-size:12px}
+aside{scrollbar-width:thin;scrollbar-color:#53535f transparent}
+@media(min-width:781px) and (max-height:930px){
+ section{padding:10px 17px}
+ .triple,.pair,label{margin-top:8px}
+ .legend{margin:6px 0 9px}
+ .report{padding:10px}
+ .wide{margin-top:7px}
+ aside p{margin-top:4px}
+ footer{padding:9px 16px}
+}

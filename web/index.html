@@ -84,6 +84,18 @@
         <button id="clear" data-icon="clear">清空</button>
       </div>
     </section>
+    <section class="edges">
+      <h3>边缘调整<button id="resetEdge" class="link" disabled>重置</button></h3>
+      <label class="autocrop"><input id="specks" type="checkbox">清理孤立小点（≤ 16 像素）</label>
+      <p role="status" id="speckCount" hidden></p>
+      <label for="offset">收缩 / 扩张去除区 <output id="shift">0 px</output></label>
+      <input type="range" min="-32" max="32" value="0" id="offset">
+      <label for="feather">羽化半径 <output id="soft">0 px</output></label>
+      <input type="range" min="0" max="32" value="0" id="feather">
+      <p role="status" id="edgeNotice" hidden></p>
+      <button class="wide" id="fixEdge" hidden></button>
+      <label class="autocrop"><input id="trim" type="checkbox">导出时裁掉透明空边</label>
+    </section>
     <footer>
       <button id="demo" class="link">重新载入示例</button>
       <span>图片仅在本机处理</span>
@@ -110,7 +122,10 @@
   <p>点背景设置 A，再用保护点工具点主体设置 B。选区按与 A 的颜色差和上下左右相连的像素计算。紫色代表将被去掉，虚线连接误选的保护点。</p>
   <p>安全容差只保证这次魔棒不会选中指定的点，不能保护整个主体或修复之前的选区。若容差为零仍连通，试试恢复画笔。减去模式只会从已有选区中扣除魔棒范围。</p>
   <h3>修整与导出</h3>
-  <p>替换、添加和减去在下次点魔棒时生效。调节容差会更新最近一次魔棒操作。画笔和反选会固定当前选区。切换到「效果」检查透明部分，导出原尺寸 PNG。</p>
+  <p>「清理孤立小点」会去掉面积不超过 16 像素的独立小块。斜角相接也算一块。最大的一块会保留，细小的装饰可用保护点标记。取消勾选即可恢复。</p>
+  <p>边缘带白边时把扩张调到 +1 px，主体被多删时往负值方向收缩。羽化会让轮廓渐变透明。两项调整始终从当前选区重新计算，点「重置」即可恢复硬边。</p>
+  <p>如果边缘调整影响了保护点，点击修正按钮可保持羽化半径，自动收回去除区。导出前查看「效果」。勾选裁掉透明空边时，所有可见像素都会保留，包括半透明边缘。</p>
+  <p>替换、添加和减去在下次点魔棒时生效。调节容差会更新最近一次魔棒操作。画笔和反选会固定当前选区，保留标记。切换到「效果」检查透明部分，默认导出原尺寸 PNG。</p>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>
