@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "YunoSeng/moonwand"
+
+// Values
+pub fn analyze(FixedArray[Byte], Int32, Int32, Int32, FixedArray[Int32], Int32) -> Result[Selection, WandError]
+
+pub fn combine(FixedArray[Byte], FixedArray[Byte], MaskOp) -> Result[FixedArray[Byte], WandError]
+
+// Errors
+
+// Types and methods
+pub(all) enum MaskOp {
+  Replace
+  Union
+  Subtract
+  Invert
+}
+
+pub struct Selection {
+  safe_max : Int32
+  hit_index : Int32
+  path : FixedArray[Int32]
+  mask : FixedArray[Byte]
+}
+
+#derive(Eq)
+pub(all) enum WandError {
+  InvalidImage
+  InvalidSeed
+  InvalidProtection
+  InvalidTolerance
+  DifferentSizes
+}
+
+// Type aliases
+
+// Traits

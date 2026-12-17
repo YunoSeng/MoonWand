@@ -1,0 +1,11 @@
+/_build/
+/target/
+/.mooncakes/
+/node_modules/
+/test-results/
+/playwright-report/
+/web/moon.js
+/dist/
+*.log
+.DS_Store
+Thumbs.db
