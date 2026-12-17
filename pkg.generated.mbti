@@ -6,9 +6,52 @@ pub fn analyze(FixedArray[Byte], Int32, Int32, Int32, FixedArray[Int32], Int32) 
 
 pub fn combine(FixedArray[Byte], FixedArray[Byte], MaskOp) -> Result[FixedArray[Byte], WandError]
 
+pub fn composite(FixedArray[Byte], FixedArray[Byte], Bool) -> Result[FixedArray[Byte], WandError]
+
+pub fn coverage(FixedArray[Byte], FixedArray[Byte]) -> Result[Int32, WandError]
+
+pub fn finish_mask(FixedArray[Byte], FixedArray[Byte], Int32, Int32, FixedArray[Int32], Int32, Int32, max_area? : Int32, max_shrink? : Int32) -> Result[FinishedMask, WandError]
+
+pub fn protect_edges(FixedArray[Byte], Int32, Int32, FixedArray[Int32], Int32, Int32, max_shrink? : Int32) -> Result[EdgeAdvice, WandError]
+
+pub fn refine(FixedArray[Byte], Int32, Int32, Int32, Int32) -> Result[FixedArray[Byte], WandError]
+
+pub fn remove_specks(FixedArray[Byte], FixedArray[Byte], Int32, Int32, FixedArray[Int32], Int32) -> Result[Cleanup, WandError]
+
+pub fn stroke(FixedArray[Byte], Int32, Int32, Double, Double, Double, Double, Int32, Bool) -> Result[Unit, WandError]
+
+pub fn trim_rgba(FixedArray[Byte], Int32, Int32, Int32, Int32) -> Result[Crop, WandError]
+
 // Errors
 
 // Types and methods
+pub struct Cleanup {
+  mask : FixedArray[Byte]
+  components : Int32
+  pixels : Int32
+}
+
+pub struct Crop {
+  x : Int32
+  y : Int32
+  width : Int32
+  height : Int32
+  rgba : FixedArray[Byte]
+}
+
+pub struct EdgeAdvice {
+  affected : Int32
+  first_index : Int32
+  safe_offset : Int32?
+}
+
+pub struct FinishedMask {
+  mask : FixedArray[Byte]
+  removed_components : Int32
+  removed_pixels : Int32
+  protection : EdgeAdvice
+}
+
 pub(all) enum MaskOp {
   Replace
   Union
