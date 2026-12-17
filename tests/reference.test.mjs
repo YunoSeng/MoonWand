@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {analyze,combine} from '../web/moon.js'
+import {analyze,combine,stroke} from '../web/moon.js'
 
 // Independent oracle: flood from scratch for each tolerance, including zero.
 // This deliberately does not use the production priority buckets or path tree.
@@ -75,4 +75,20 @@ test('JS mask bridge normalizes nonzero pixels without mutating either source',(
   expected.forEach((v,op)=>assert.deepEqual(combine(a,b,op),Uint8Array.from(v)))
   assert.deepEqual([...a],[2,0,0,255])
   assert.deepEqual([...b],[0,0,1,255])
+})
+
+test('one-pixel drags stamp one cell per column in either direction, including grid lines',()=>{
+  const w=13, h=11
+  for(let y0=0;y0<h;y0++)for(let y1=0;y1<h;y1++){
+    const expected=new Uint8Array(w*h)
+    for(let x=0;x<w;x++){
+      const row=Math.round((y0*(w-1-x)+y1*x)/(w-1))
+      expected[row*w+x]=255
+    }
+    const mask=new Uint8Array(w*h)
+    assert.ok(stroke(mask,w,h,0,y0,w-1,y1,1,true))
+    assert.deepEqual(mask,expected)
+    stroke(mask,w,h,w-1,y1,0,y0,1,false)
+    assert.deepEqual(mask,new Uint8Array(w*h))
+  }
 })

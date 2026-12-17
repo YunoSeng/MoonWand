@@ -1,7 +1,9 @@
 ///|
-/// Paint a round, continuous stroke in a row-major removal mask. Pixel (x, y)
-/// has center (x + 0.5, y + 0.5). The cursor's first and last pixels are
-/// included even for a one-pixel brush positioned exactly at a corner.
+/// Paint an inclusive stroke in a row-major removal mask. At diameter 1,
+/// endpoints snap to their containing pixels (floor). The line paints one
+/// pixel per major-axis step, rounding ties towards the larger minor coordinate.
+/// It is eight-connected and identical in both directions. Larger brushes use
+/// a round tip and pixel centers at (x + 0.5, y + 0.5).
 /// Coordinates outside the image are clipped. Diameter is 1 to 160 pixels.
 /// An invalid request leaves the mask untouched.
 pub fn stroke(
@@ -30,6 +32,19 @@ pub fn stroke(
     }
   }
   let value : Byte = if erase { 255 } else { 0 }
+  if diameter == 1 {
+    pencil_line(
+      mask,
+      width,
+      height,
+      x0.floor().to_int64(),
+      y0.floor().to_int64(),
+      x1.floor().to_int64(),
+      y1.floor().to_int64(),
+      value,
+    )
+    return Ok(())
+  }
   let w = width.to_double()
   let h = height.to_double()
   fn mark_tip(x : Double, y : Double) -> Unit {
@@ -85,6 +100,52 @@ pub fn stroke(
     }
   }
   Ok(())
+}
+
+///|
+// Orient the line along its longest axis. Start interpolation at the smaller
+// minor coordinate so a half-step always rounds the same way. Consecutive
+// samples differ by at most one on the minor axis, blocking four-way fill.
+fn pencil_line(
+  mask : FixedArray[Byte],
+  width : Int32,
+  height : Int32,
+  x0 : Int64,
+  y0 : Int64,
+  x1 : Int64,
+  y1 : Int64,
+  value : Byte,
+) -> Unit {
+  let steep = (y1 - y0).abs() > (x1 - x0).abs()
+  let (a, b, c, d, length, breadth) = if steep {
+    (y0, x0, y1, x1, height, width)
+  } else {
+    (x0, y0, x1, y1, width, height)
+  }
+  // Clip before iterating without moving the endpoints or changing the slope.
+  let first = a.min(c).max(0)
+  let last = a.max(c).min(length.to_int64() - 1)
+  if first > last || b.max(d) < 0 || b.min(d) >= breadth.to_int64() {
+    return
+  }
+  let origin = if b <= d { a } else { c }
+  let base = b.min(d)
+  // Each span is at most 2^32 - 2, so the product plus rounding fits UInt64.
+  // For a single dot both spans are zero and the offset stays zero.
+  let span = (a - c).abs().reinterpret_as_uint64().max(1)
+  let rise = (d - b).abs().reinterpret_as_uint64()
+  for i in first.to_int()..<(last.to_int() + 1) {
+    let step = (i.to_int64() - origin).abs().reinterpret_as_uint64()
+    let j = base + ((step * rise + span / 2) / span).reinterpret_as_int64()
+    if j >= 0 && j < breadth.to_int64() {
+      let index = if steep {
+        i * width + j.to_int()
+      } else {
+        j.to_int() * width + i
+      }
+      mask[index] = value
+    }
+  }
 }
 
 ///|

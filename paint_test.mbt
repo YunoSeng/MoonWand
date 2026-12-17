@@ -39,6 +39,75 @@ test "one pixel click and a horizontal stroke crossing both image edges" {
 }
 
 ///|
+test "diameter one snaps clicks and grid-edge drags to exactly one pixel" {
+  let m : FixedArray[Byte] = FixedArray::make(21, 0)
+  @moonwand.stroke(m, 7, 3, 0.5, 1.0, 0.5, 1.0, 1, true).unwrap()
+  for i in 0..<21 {
+    assert_eq(m[i].to_int(), if i == 7 { 255 } else { 0 })
+  }
+  @moonwand.stroke(m, 7, 3, 0.0, 1.0, 6.0, 1.0, 1, true).unwrap()
+  for i in 0..<21 {
+    assert_eq(m[i].to_int(), if i / 7 == 1 { 255 } else { 0 })
+  }
+  @moonwand.stroke(m, 7, 3, 2.0, 2.9, 2.0, 0.0, 1, false).unwrap()
+  for i in 0..<21 {
+    let painted = i / 7 == 1 && i % 7 != 2
+    assert_eq(m[i].to_int(), if painted { 255 } else { 0 })
+  }
+}
+
+///|
+test "half-step ties round up in both directions and on both axes" {
+  let positions : FixedArray[Int32] = [4, 4, 3, 3, 2, 2, 1]
+  for steep in [false, true] {
+    let (w, h, x0, y0, x1, y1) = if steep {
+      (5, 7, 4.1, 0.9, 1.9, 6.1)
+    } else {
+      (7, 5, 0.9, 4.1, 6.1, 1.9)
+    }
+    let m : FixedArray[Byte] = FixedArray::make(35, 0)
+    @moonwand.stroke(m, w, h, x0, y0, x1, y1, 1, true).unwrap()
+    for i in 0..<35 {
+      let (u, v) = if steep { (i / w, i % w) } else { (i % w, i / w) }
+      assert_eq(m[i].to_int(), if positions[u] == v { 255 } else { 0 })
+    }
+    @moonwand.stroke(m, w, h, x1, y1, x0, y0, 1, false).unwrap()
+    for pixel in m {
+      assert_eq(pixel.to_int(), 0)
+    }
+  }
+}
+
+///|
+test "one-pixel diagonal separates four-connected regions after export" {
+  let pixels : FixedArray[Byte] = FixedArray::make(97 * 53 * 4, 255)
+  let m : FixedArray[Byte] = FixedArray::make(97 * 53, 0)
+  @moonwand.stroke(m, 97, 53, -1.0, 2.0, 97.0, 46.0, 1, true).unwrap()
+  let out = @moonwand.composite(pixels, m, false).unwrap()
+  let across = @moonwand.analyze(out, 97, 53, 0, [97 * 53 - 1], 100).unwrap()
+  assert_eq(across.hit_index, -1)
+  assert_eq(across.mask[96].to_int(), 255)
+  assert_eq(across.mask[97 * 52].to_int(), 0)
+  // Reopening one column in this barrier lets the same fill cross at zero.
+  @moonwand.stroke(m, 97, 53, 48.0, 0.0, 48.0, 52.0, 1, false).unwrap()
+  let broken = @moonwand.composite(pixels, m, false).unwrap()
+  let leak = @moonwand.analyze(broken, 97, 53, 0, [97 * 53 - 1], 0).unwrap()
+  assert_eq(leak.safe_max, -1)
+}
+
+///|
+test "offscreen pencil clips to the canvas without wrapping huge spans" {
+  let m : FixedArray[Byte] = FixedArray::make(9, 0)
+  let far = 2147483647.0
+  @moonwand.stroke(m, 3, 3, -far, -far, far, far, 1, true).unwrap()
+  @moonwand.stroke(m, 3, 3, -0.2, 0.0, -0.2, 2.8, 1, true).unwrap()
+  @moonwand.stroke(m, 3, 3, 3.0, 1.5, 3.0, 1.5, 1, true).unwrap()
+  for i in 0..<9 {
+    assert_eq(m[i].to_int(), if i % 4 == 0 { 255 } else { 0 })
+  }
+}
+
+///|
 test "splitting a drag at a collinear sample preserves a broad brush" {
   let whole : FixedArray[Byte] = FixedArray::make(16 * 9, 0)
   let split : FixedArray[Byte] = FixedArray::make(16 * 9, 0)
