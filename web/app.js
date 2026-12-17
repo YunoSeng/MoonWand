@@ -489,6 +489,10 @@ surface.onpointerdown=e=>{
   const [u,v]=pos(e)
   const x=(u-dx)/scale,y=(v-dy)/scale
   if(tool==='pan'||e.button===1||space){
+    // A real drag takes focus away from the last clicked button. If there
+    // is no drag, Space still activates keyboard-focused controls normally.
+    if(space)surface.focus({preventScroll:true})
+    if(e.button===1)e.preventDefault()
     gesture={id:e.pointerId,pan:true,x:u-dx,y:v-dy}
     surface.style.cursor='grabbing'
   }else{
@@ -588,8 +592,14 @@ window.addEventListener('drop',e=>{
 })
 window.addEventListener('paste',e=>openFile(e.clipboardData?.files[0]))
 window.addEventListener('keydown',e=>{
-  if($('guide').open||gesture||e.altKey)return
+  if($('guide').open||e.altKey)return
   const key=e.key.toLowerCase()
+  if(key===' '&&!e.ctrlKey&&!e.metaKey){
+    space=true
+    if(!e.target.matches('button,input[type=checkbox]'))e.preventDefault()
+    return
+  }
+  if(gesture)return
   if(e.metaKey||e.ctrlKey){
     if(key==='z'||key==='y'){
       e.preventDefault()
@@ -598,11 +608,10 @@ window.addEventListener('keydown',e=>{
     }
     return
   }
-  if(key===' '&&e.target.tagName!=='BUTTON'){space=true;e.preventDefault()}
   const mapped={w:'wand',p:'guard',e:'erase',r:'restore',h:'pan'}[key]
   if(mapped)selectTool(mapped)
 })
-window.addEventListener('keyup',e=>{if(e.key===' ')space=false})
+window.addEventListener('keyup',e=>{if(e.key===' '){space=false;draw()}})
 window.addEventListener('blur',()=>{space=false})
 icons()
 demo()

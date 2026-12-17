@@ -90,6 +90,42 @@ try {
     await canvas.click({position:{x:box.width/2+(x-60+.5)*scale,y:box.height/2+(y-40+.5)*scale}})
     await ready()
   }
+  // Space must pan immediately after a mouse tool selection, without
+  // painting a stroke or changing the undo stack. A keyboard-focused button
+  // must still support its normal Space activation.
+  const panBox=await page.locator('#display').boundingBox()
+  const origin=[panBox.x+panBox.width/2,panBox.y+panBox.height/2]
+  const moveAcross=async button=>{
+    await page.mouse.move(...origin)
+    await page.mouse.down({button})
+    await page.mouse.move(origin[0]+55,origin[1]-32,{steps:5})
+    await page.mouse.up({button})
+    await ready()
+  }
+  await click('[data-tool=erase]')
+  const centerRed=()=>page.locator('#display').evaluate(c=>
+    c.getContext('2d').getImageData(Math.floor(c.width/2)+2,Math.floor(c.height/2)+2,1,1).data[0])
+  const initialRed=await centerRed()
+  assert.ok(initialRed<255,'center starts on the gray barrier')
+  const initialCoverage=await text('coverage')
+  await page.keyboard.down('Space')
+  await moveAcross('left')
+  await page.keyboard.up('Space')
+  assert.equal(await page.locator('#undo').isDisabled(),true,'temporary pan must not erase')
+  assert.equal(await text('coverage'),initialCoverage)
+  assert.equal(await centerRed(),255,'panning shifted the barrier away from center')
+  assert.equal(await page.locator('[data-tool=erase]').getAttribute('aria-pressed'),'true')
+  await moveAcross('middle')
+  assert.equal(await page.locator('#undo').isDisabled(),true)
+  await click('#fit')
+  assert.equal(await centerRed(),initialRed)
+  await page.locator('#trim').focus()
+  await page.keyboard.press('Space')
+  assert.equal(await page.locator('#trim').isChecked(),true)
+  await page.keyboard.press('Space')
+  await page.locator('[data-tool=wand]').focus()
+  await page.keyboard.press('Space')
+  assert.equal(await page.locator('[data-tool=wand]').getAttribute('aria-pressed'),'true')
   // With no live wand the guard is only a marker. Applying a stale
   // safe_max of 100 here would make the next wand select the whole image.
   await click('[data-tool=guard]')
@@ -296,7 +332,7 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width)
   }
   assert.deepEqual(errors,[])
-  console.log('Offline editor passed: example, PNG pixels, history, import, multiple guards, add/subtract, brushes, protected edge repair, leak locator, crop, failed imports, matte PNG, cleanup and responsive layout.')
+  console.log('Offline editor passed: example, PNG pixels, history, import, multiple guards, add/subtract, brushes, protected edge repair, leak locator, crop, failed imports, matte PNG, temporary pan, keyboard controls, cleanup and responsive layout.')
 } finally {
   if(errors.length)console.error(errors)
   await browser.close()
