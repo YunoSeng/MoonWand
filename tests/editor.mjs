@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { readFile, mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const channel=process.env.MOONWAND_CHANNEL || (
   process.platform==='win32' && !existsSync(chromium.executablePath()) ? 'msedge' : undefined)
@@ -20,10 +21,19 @@ try {
   const click=selector=>page.locator(selector).click()
   const ready=()=>page.waitForFunction(()=>!document.querySelector('#export').disabled)
   const snap=name=>page.screenshot({path:'test-results/'+name+'.png',fullPage:true})
+  // Chromium drops rapid downloads after ten in a second. Pace only fast
+  // bursts, using completed events so PNG encoding time never counts against us.
+  const recentDownloads=[]
   const download=async (positions,matte=false)=>{
-    const next=page.waitForEvent('download')
-    await click(matte?'#exportMatte':'#export')
-    const file=await next
+    if(recentDownloads.length===10){
+      const remaining=1000-(performance.now()-recentDownloads.shift())
+      if(remaining>0)await delay(Math.ceil(remaining))
+    }
+    const [file]=await Promise.all([
+      page.waitForEvent('download'),
+      click(matte?'#exportMatte':'#export')
+    ])
+    recentDownloads.push(performance.now())
     assert.ok(file.suggestedFilename().endsWith(matte?'-mask.png':'-moonwand.png'))
     const buffer=await readFile(await file.path())
     assert.equal(buffer.toString('hex',0,8),'89504e470d0a1a0a')
