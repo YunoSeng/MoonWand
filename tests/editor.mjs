@@ -324,6 +324,26 @@ try {
   await ready()
   await click('[data-view=matte]')
   await snap('matte')
+  // The background stays white. The protected body first joins it at 18.
+  async function checkDemoMatte(t, bodyGray) {
+    assert.equal(await text('amount'), String(t), 'tolerance ' + t)
+    const { w, h, rgba } = await download(locs.slice(0, 2), true)
+    assert.equal(w, 800, 'tolerance ' + t + ': width')
+    assert.equal(h, 600, 'tolerance ' + t + ': height')
+    assert.deepEqual(
+      rgba,
+      [[255, 255, 255, 255], [bodyGray, bodyGray, bodyGray, 255]],
+      'tolerance ' + t + ': rgba'
+    )
+  }
+  await checkDemoMatte(26, 255)
+  await click('#safe')
+  await ready()
+  await checkDemoMatte(17, 0)
+  await slide('tolerance', 18)
+  await checkDemoMatte(18, 255)
+  await click('#demo')
+  await ready()
   await click('[data-view=mask]')
   await page.setViewportSize({width:375,height:812})
   await snap('mobile')
