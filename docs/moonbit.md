@@ -156,8 +156,9 @@ npx playwright install chromium
 npm run test:web
 ```
 
-- `npm test` 会检查核心库、测试四个编译目标、构建网页并核对在线离线文件一致，再用[独立的填充算法](../tests/reference.test.mjs)对照 500 张固定随机种子的小图。
+- `npm test` 会检查核心库、测试四个编译目标、构建网页并核对 `dist/index.html` 与 `docs/index.html` 是否一致，再用[独立的填充算法](../tests/reference.test.mjs)对照 500 张固定随机种子的小图。
 - [浏览器测试](../tests/editor.mjs)会实际导出并读取 PNG，检查保护点、羽化、灰度蒙版、裁切和撤销等行为。Windows 未安装 Playwright Chromium 时，可以使用已安装的 Edge。
-- 网页通过 [JS 桥接](../cmd/bridge/bridge.mbt)调用 MoonBit，在 [Web Worker](../web/worker.js) 里计算选区和边缘。[离线版](index.html)由构建产物复制而来，修改网页时请编辑 [web](../web) 下的源文件。
+- 网页通过 [JS 桥接](../cmd/bridge/bridge.mbt)调用 MoonBit，在 [Web Worker](../web/worker.js) 里计算选区和边缘。修改网页时请编辑 [web](../web) 下的源文件。
 - [GitHub Actions](https://github.com/YunoSeng/MoonWand/actions/workflows/checks.yml) 会测试 README 中的可运行示例，生成模块包并在隔离消费者中安装测试，也会实际测试网页离线版。
-- `npm run build` 后若提示公开离线版已过期，把新的 `dist/index.html` 复制到 `docs/index.html`，再运行 `node scripts/check-offline.mjs`。
+- 如果离线版检查失败，把新构建的 `dist/index.html` 复制到 `docs/index.html`，再运行 `node scripts/check-offline.mjs`。
+- 发布新版时，把测试通过的 `dist/index.html` 以 `moonwand-offline-v<版本号>.html` 为文件名上传到 GitHub Release 的 **Assets**。确认附件能下载后，更新 [README](../README.md) 中的下载直链、文件名和发布页链接。

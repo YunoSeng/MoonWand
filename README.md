@@ -4,9 +4,9 @@
 
 用魔棒点选背景，按 **P** 再点一下想保留的机身。选区一旦碰到这个保护点，MoonWand 就会标出误选路径，并尝试算出安全容差。你可以导出透明 PNG，也可以保存局部重绘用的蒙版。
 
-**[下载离线版](https://github.com/YunoSeng/MoonWand/raw/refs/heads/main/docs/index.html)** · [导出蒙版](#保存成品或蒙版) · [快捷键](#快捷键与鼠标操作) · [常见问题](#常见问题) · [开发指南](docs/moonbit.md)
+**[下载离线版](https://github.com/YunoSeng/MoonWand/releases/download/v0.3.0/moonwand-offline-v0.3.0.html)** · [导出蒙版](#保存成品或蒙版) · [快捷键](#快捷键与鼠标操作) · [常见问题](#常见问题) · [开发指南](docs/moonbit.md)
 
-右键点击「下载离线版」，选「链接另存为」，用浏览器打开保存的 `index.html`。图片只在本机处理。
+点击「下载离线版」，用浏览器打开下载的 `moonwand-offline-v0.3.0.html` 即可。无需安装，图片只在本机处理。
 
 ![左图容差 17，机器人保留了米白色机身。右图容差 18，星空覆盖了机身。](docs/comfyui/anima-compare.png)
 
@@ -60,9 +60,9 @@
 | 容差为 0 也误选 | 背景和保护点之间有一条同色通路。用 <kbd>R</kbd> 恢复画笔修正。 |
 
 <details>
-<summary>点下载后看到一页代码，怎么打开编辑器？</summary>
+<summary>发布页有好几个文件，该下载哪一个？</summary>
 
-回到本页，右键点击顶部的「下载离线版」，选择「链接另存为」。把文件名设为 `index.html`，确认末尾没有 `.txt`，再用浏览器打开保存好的文件。
+在 [v0.3.0 发布页](https://github.com/YunoSeng/MoonWand/releases/tag/v0.3.0) 的 **Assets** 里，点击以 `.html` 结尾的文件。如果已经下载了源码压缩包，解压后用浏览器打开 `docs/index.html` 也能使用。
 
 </details>
 
