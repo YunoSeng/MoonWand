@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "moon check && moon test && moon test --target js && npm run build && node --test tests/reference.test.mjs",
+    "test": "moon check --deny-warn && moon test && moon test --target js && moon test --target wasm && moon test --target wasm-gc && npm run build && node scripts/check-offline.mjs && node --test tests/reference.test.mjs",
     "test:web": "node tests/editor.mjs"
   },
   "devDependencies": {

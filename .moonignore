@@ -1,0 +1,14 @@
+/.github/
+/.openseek/
+/cmd/
+/docs/
+/dist/
+/node_modules/
+/playwright-report/
+/scripts/
+/test-results/
+/tests/
+/web/
+/package.json
+/package-lock.json
+/README.md

@@ -4,7 +4,7 @@ version = "0.3.0"
 
 license = "MIT"
 
-readme = "README.md"
+readme = "README.mbt.md"
 
 repository = "https://github.com/YunoSeng/MoonWand"
 

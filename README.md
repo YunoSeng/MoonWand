@@ -99,7 +99,13 @@ macOS 上用 `⌘` 代替 `Ctrl`。
 
 ## 在项目中使用 MoonWand
 
-MoonWand 的图像处理库可以单独使用，只依赖 **MoonBit 标准库**。选区计算、误选定位、画笔、羽化和透明度合成都由 MoonBit 完成。网页负责交互、显示和 PNG 编码。
+MoonWand 的图像处理库可以单独使用，只依赖 **MoonBit 标准库**。选区计算、误选定位、画笔、羽化和透明度合成都由 MoonBit 完成。网页负责交互、显示和 PNG 编码。核心库通过 Mooncakes 提供，使用 `moonc v1.0.0-rc3` 或更高版本。
+
+在项目目录执行下面的命令添加依赖。
+
+```sh
+moon add YunoSeng/moonwand
+```
 
 [用三个像素跑通示例](docs/moonbit.md#从三个像素开始) · [接口速查](docs/moonbit.md#接口速查) · [算法原理](docs/moonbit.md#如何计算安全容差) · [构建和测试](docs/moonbit.md#构建和测试) · [自动检查记录](https://github.com/YunoSeng/MoonWand/actions/workflows/checks.yml)
 

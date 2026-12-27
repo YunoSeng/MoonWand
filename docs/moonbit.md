@@ -4,6 +4,14 @@
 
 核心库只依赖 MoonBit 标准库。传入逐行排列的 RGBA 像素，就能得到去除选区和误选路径。图像文件的解码和编码由调用方负责。
 
+使用 `moonc v1.0.0-rc3` 或更高版本。在项目根目录执行 `moon add YunoSeng/moonwand` 添加已发布的 Mooncakes 依赖，再把下面的包导入项合并到需要调用它的 `moon.pkg`。
+
+```moonbit
+import {
+  "YunoSeng/moonwand",
+}
+```
+
 ## 从三个像素开始
 
 想象一张只有一行的图。左边是白色背景，右边是白色主体，中间隔着一道浅灰色的边。
@@ -148,7 +156,8 @@ npx playwright install chromium
 npm run test:web
 ```
 
-- `npm test` 会检查核心库、测试两个编译目标并构建网页，再用[独立的填充算法](../tests/reference.test.mjs)对照 500 张固定随机种子的小图。
+- `npm test` 会检查核心库、测试四个编译目标、构建网页并核对在线离线文件一致，再用[独立的填充算法](../tests/reference.test.mjs)对照 500 张固定随机种子的小图。
 - [浏览器测试](../tests/editor.mjs)会实际导出并读取 PNG，检查保护点、羽化、灰度蒙版、裁切和撤销等行为。Windows 未安装 Playwright Chromium 时，可以使用已安装的 Edge。
 - 网页通过 [JS 桥接](../cmd/bridge/bridge.mbt)调用 MoonBit，在 [Web Worker](../web/worker.js) 里计算选区和边缘。[离线版](index.html)由构建产物复制而来，修改网页时请编辑 [web](../web) 下的源文件。
-- `moon package` 会在本地生成模块压缩包。可在 [GitHub Actions](https://github.com/YunoSeng/MoonWand/actions/workflows/checks.yml) 查看自动检查结果。
+- [GitHub Actions](https://github.com/YunoSeng/MoonWand/actions/workflows/checks.yml) 会测试 README 中的可运行示例，生成模块包并在隔离消费者中安装测试，也会实际测试网页离线版。
+- `npm run build` 后若提示公开离线版已过期，把新的 `dist/index.html` 复制到 `docs/index.html`，再运行 `node scripts/check-offline.mjs`。
